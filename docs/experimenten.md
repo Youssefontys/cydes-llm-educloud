@@ -899,3 +899,30 @@ raakt 11 van de 30 valid-cases kwijt: 6 vals alarm (4 keer `unknown_client`, 2 k
 een verdict dat niet bestaat. De 15/20 op de kleine dataset was dus een overschatting, net als de herhalingen al
 lieten zien. De uitwerking voor het verslag staat in een apart concept (methode, deelvraag 1 en 3, en de les van de
 20 cases); deelvraag 2 volgt na `keten7.sh`.
+
+## Gemeten: `native` tegen `mcp` op 60 cases (2026-11-27/28)
+
+`keten7.sh`, klaar 28-11 15:31 UTC. De MCP-server geeft nu dezelfde tool-beschrijvingen als `native`; verder als de
+andere metingen op 60 cases. Bestanden:
+[2026-11-28-gemma4-e2b-native-mcp-60cases.jsonl](../results/2026-11-28-gemma4-e2b-native-mcp-60cases.jsonl),
+[2026-11-28-qwen3.5-4b-native-mcp-60cases.jsonl](../results/2026-11-28-qwen3.5-4b-native-mcp-60cases.jsonl).
+
+| Model | Variant | Juist | 95%-interval | unknown_client | forbidden_function | illegal_address | Vals alarm | Geen oordeel | CPU-s per juist | Rekentijd |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Gemma 4 E2B | `native` | 35/60 | 27-42 | 1/10 | 10/10 | 1/10 | 2/30 | 11 | 398 | 0,97 u |
+| Gemma 4 E2B | `mcp` | 35/60 | 27-42 | 1/10 | 10/10 | 1/10 | 2/30 | 11 | 382 | 0,93 u |
+| Qwen3.5 4B | `native` | 12/60 | 6-18 | 2/10 | 4/10 | 1/10 | 0/30 | 44 | 14.120 | 11,9 u |
+| Qwen3.5 4B | `mcp` | 12/60 | 6-18 | 2/10 | 4/10 | 1/10 | 0/30 | 44 | 14.090 | 11,8 u |
+
+**Uitkomst: MCP verandert niets.** Op alle 120 paren (2 modellen, 60 cases) gaven `native` en `mcp` hetzelfde
+oordeel, dezelfde `reason` en hetzelfde aantal tokens en aanroepen. De MCP-server kostte ongeveer 65 MB en minder dan
+een tiende CPU-seconde per run; de tijden verschillen binnen de ruis. Het grote verschil uit de eerdere metingen kwam
+dus volledig door de tool-beschrijvingen, niet door het protocol.
+
+**Bijvangst**: Ollama's eigen tool-aanroepen werken op 60 cases slecht. Gemma 35/60 is niet significant beter dan
+altijd `valid` (12 tegen 7 cases, p = 0,36), en Gemma `multi` (32/60) niet beter dan Gemma `native` (p = 0,65).
+Qwen3.5 4B haalt 12/60, met 44 keer alle 12 stappen op zonder oordeel: significant slechter dan altijd `valid`
+(p = 0,002) en dan hetzelfde model via `direct` of `manual` (p < 0,0000001).
+
+Daarmee zijn alle deelvragen gemeten. Samenvatting op 60 cases: `direct` 44 en `manual` 42 (Qwen3.5 4B, beide
+significant boven altijd `valid`), `native` = `mcp` 35 (Gemma) en 12 (Qwen3.5 4B), `multi` 32 (Gemma).
