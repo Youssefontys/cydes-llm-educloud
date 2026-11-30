@@ -34,6 +34,11 @@ def fake_model(messages, tools, sloppy, json_mode, lazy=False):
         if native:
             return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "submit_verdict", "arguments": arguments}}]}
         return {"role": "assistant", "content": json.dumps({"tool": "submit_verdict", "arguments": arguments})}
+    if json_mode and "explain the result" in messages[0]["content"]:  # explain: wijs een overtredende transactie aan
+        verdict = messages[1]["content"].split("Verdict of the check: ", 1)[1].split(".", 1)[0]
+        evidence = json.loads(messages[1]["content"].split("\n\n", 1)[1])
+        cited = next((t["i"] for t in evidence["transactions"] if verdict in CHECK["fn"]([t])), None)
+        return {"role": "assistant", "content": json.dumps({"transaction": cited, "reason": "explained"})}
     if json_mode and "All evidence is below" in messages[0]["content"]:  # variant 0
         evidence = json.loads(messages[1]["content"].split("\n\n", 1)[1])
         broken = CHECK["fn"](evidence["transactions"])
@@ -71,6 +76,7 @@ def fake_model(messages, tools, sloppy, json_mode, lazy=False):
 
 
 SAMPLING = []  # (temperature, seed) van elke chat-aanroep aan de nagemaakte Ollama
+SYSTEM_PROMPTS = []  # de systeemprompt van elke chat-aanroep
 
 
 class FakeOllama(http.server.BaseHTTPRequestHandler):
@@ -104,6 +110,8 @@ class FakeOllama(http.server.BaseHTTPRequestHandler):
             return
         assert body["stream"] is False
         SAMPLING.append((body["options"]["temperature"], body["options"]["seed"]))
+        SYSTEM_PROMPTS.append(body["messages"][0]["content"])
+        assert "examples" not in body["options"]  # een vlag voor de benchmark, niet voor Ollama
         message = fake_model(body["messages"], body.get("tools"), body["model"].startswith("sloppy"), body.get("format") == "json",
                              lazy=body["model"].startswith("lazy"))
         self._send({"message": message, "prompt_eval_count": 100, "eval_count": 20, "eval_duration": 2_000_000_000})
@@ -351,6 +359,25 @@ class Benchmark(unittest.TestCase):
                          "--temperature", "0.7")
         self.assertEqual(sorted((r["repeat"], r["seed"]) for r in rows), [(1, 5)] * 3 + [(2, 6)] * 3)
         self.assertEqual(set(SAMPLING), {(0.7, 5), (0.7, 6)})
+
+    def test_examples_go_into_the_direct_prompt_only_when_asked(self):
+        SYSTEM_PROMPTS.clear()
+        self.assert_perfect(self.rows("--models", "good:1b", "--variants", "direct", "--cases", "3"))
+        self.assertFalse(any("Worked examples" in p for p in SYSTEM_PROMPTS))
+        SYSTEM_PROMPTS.clear()
+        self.assert_perfect(self.rows("--models", "good:1b", "--variants", "direct", "--cases", "3", "--examples"))
+        self.assertTrue(SYSTEM_PROMPTS and all("Worked examples" in p for p in SYSTEM_PROMPTS))
+
+    def test_explain_checks_the_cited_transaction(self):
+        rows = self.rows("--models", "good:1b", "--variants", "explain", "--dataset", self.grfics_file)
+        self.assertTrue(all(r["correct"] and r["explanation_correct"] for r in rows), rows[:2])
+        self.assertTrue(all((r["cited_transaction"] is None) == (r["label"] == "valid") for r in rows))
+        case = next(c for c in datasets.load(self.grfics_file, 0, 1).cases if c["label"] != "valid")
+        stats = runners.Stats()
+        with mock.patch.object(runners, "chat", return_value={"content": json.dumps({"transaction": 0, "reason": "x"})}):
+            runners.run_case("explain", "good:1b", datasets.load(self.grfics_file, 0, 1), case, {}, stats=stats)
+        broken_by_first = datasets.load(self.grfics_file, 0, 1).check([case["transactions"][0]])
+        self.assertEqual(stats["explanation_correct"], case["label"] in broken_by_first)
 
     def test_mcp_variant_uses_the_same_tools_through_the_server(self):
         try:

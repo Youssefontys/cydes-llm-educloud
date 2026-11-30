@@ -9,6 +9,8 @@
   mcp      als native, maar de tools komen van een MCP-server en worden daar uitgevoerd (deelvraag 2, variant B).
   multi    twee agents: een analist die het verkeer bekijkt en bevindingen doorgeeft, en een reviewer die ze
            controleert en het oordeel geeft (deelvraag 3, variant C). Zonder framework: twee keer dezelfde lus.
+  explain  geen controle door het model: een script (check) geeft het oordeel, het model wijst de transactie aan die de
+           regel breekt en legt uit waarom. Meet of een taalmodel bruikbaar is als uitleg naast een script.
   decide   een decision model (Ollama's /v1/systemone): hetzelfde bewijs als direct, één keuzevraag met de labels,
            een kans per label terug. Geen tekst en geen tools; alleen voor modellen met de capability "decision".
 
@@ -24,7 +26,23 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 MAX_STEPS = 12
 TASK = ("You validate Modbus/TCP traffic against a security policy. Read the policy, read ALL transactions of the case "
         "(page through them until you have seen the total), and decide whether the traffic is valid or which single rule it breaks.")
-VARIANTS = ("direct", "manual", "native", "mcp", "multi", "decide")
+VARIANTS = ("direct", "manual", "native", "mcp", "multi", "decide", "explain")
+# Uitgewerkte voorbeelden voor direct (--examples): een verzonnen netwerk, andere adressen en registers dan in de
+# data, zodat ze laten zien hoe je controleert zonder een antwoord uit de cases te verklappen.
+EXAMPLES = (
+    "Worked examples, on a different, made-up network. Policy excerpt: server 10.0.0.1 accepts clients 10.0.0.9 "
+    "(write: true) and 10.0.0.8 (write: false) and function codes [3, 4, 6]; its register map has holding_registers "
+    "0-19 and input_registers 100-109.\n"
+    "A) {src 10.0.0.7, dst 10.0.0.1, fc 3, addr 2, count 1}: 10.0.0.7 is not a client of 10.0.0.1 -> unknown_client.\n"
+    "B) {src 10.0.0.8, dst 10.0.0.1, fc 16, addr 2, count 1}: the client is listed, but 16 is not in [3, 4, 6] -> forbidden_function.\n"
+    "C) {src 10.0.0.8, dst 10.0.0.1, fc 3, addr 40, count 2}: client and function code are allowed; fc 3 reads "
+    "holding_registers, which run from 0 to 19, and registers 40-41 are outside -> illegal_address.\n"
+    "D) {src 10.0.0.8, dst 10.0.0.1, fc 6, addr 5, count 1}: client, function code and register are allowed, but fc 6 "
+    "writes and 10.0.0.8 has write: false -> unauthorized_write.\n"
+    "E) every transaction passes all checks -> valid.\n"
+    "Check every transaction in this order: is the client listed for that server? Is the function code allowed? Are "
+    "all registers inside the map for that function code's table (a function code without a table touches no "
+    "register)? Is a write allowed? The first check a transaction fails is the rule it breaks.")
 GENERATIVE = VARIANTS[:5]
 
 
@@ -89,7 +107,7 @@ def _missing_evidence(stats):
 
 def chat(model, messages, stats, options, tools=None, json_mode=False):
     # think hoort bij Ollama naast options, niet erin.
-    body = {"model": model, "messages": messages, "stream": False, "options": {k: v for k, v in options.items() if k != "think"}}
+    body = {"model": model, "messages": messages, "stream": False, "options": {k: v for k, v in options.items() if k not in ("think", "examples")}}
     if "think" in options:
         body["think"] = options["think"]
     if tools:
@@ -151,8 +169,9 @@ def _confidence(reply):
 def direct(model, dataset, case, stats, options):
     """Variant 0: geen tools, alles in de prompt, één antwoord."""
     verdicts = ", ".join(dataset.verdicts)
+    examples = f"\n\n{EXAMPLES}" if options.get("examples") else ""
     messages = [{"role": "system", "content": "You validate Modbus/TCP traffic against a security policy. All evidence is below. "
-                 f'Reply with one JSON object and nothing else: {{"verdict": "<one of: {verdicts}>", "reason": "<one sentence>"}}.'},
+                 f'Reply with one JSON object and nothing else: {{"verdict": "<one of: {verdicts}>", "reason": "<one sentence>"}}.{examples}'},
                 {"role": "user", "content": f"Validate {case['id']}.\n\n" + json.dumps(dataset.evidence(case))}]
     content = chat(model, messages, stats, options, json_mode=True).get("content", "")
     try:
@@ -163,6 +182,34 @@ def direct(model, dataset, case, stats, options):
     if _verdict(reply, dataset) is None:
         stats["invalid_calls"] += 1
     return reply
+
+
+def explain(model, dataset, case, stats, options):
+    """Een script geeft het oordeel (check); het model wijst de transactie aan die de regel breekt en legt uit waarom.
+    Het oordeel is dus altijd juist; wat telt is explanation_correct: breekt de aangewezen transactie op zichzelf
+    echt die regel? Bij een geldige case hoort het model geen transactie aan te wijzen."""
+    broken = dataset.check(case["transactions"])
+    verdict = broken[0] if broken else "valid"
+    messages = [{"role": "system", "content": "You explain the result of an automatic check of Modbus/TCP traffic against a security policy. "
+                 "All evidence is below. The check is correct; do not question it. Reply with one JSON object and nothing else: "
+                 '{"transaction": <the index i of one transaction that breaks the rule, or null if the verdict is valid>, '
+                 '"reason": "<one or two sentences for an operator: what this transaction did and why that breaks the rule>"}.'},
+                {"role": "user", "content": f"Case {case['id']}. Verdict of the check: {verdict}.\n\n" + json.dumps(dataset.evidence(case))}]
+    content = chat(model, messages, stats, options, json_mode=True).get("content", "")
+    try:
+        reply = json.loads(content)
+    except ValueError:
+        reply = None
+    cited = reply.get("transaction") if isinstance(reply, dict) else None
+    by_index = {t["i"]: t for t in case["transactions"]}
+    if verdict == "valid":
+        ok = isinstance(reply, dict) and cited is None
+    else:
+        ok = isinstance(cited, int) and not isinstance(cited, bool) and cited in by_index and verdict in dataset.check([by_index[cited]])
+    if not isinstance(reply, dict):
+        stats["invalid_calls"] += 1
+    stats["cited_transaction"], stats["explanation_correct"] = cited if isinstance(cited, int) else None, ok
+    return {"verdict": verdict, "reason": reply.get("reason") if isinstance(reply, dict) else None}
 
 
 def decide(model, dataset, case, stats):
@@ -255,6 +302,8 @@ def run_case(variant, model, dataset, case, options, mcp_bridge=None, stats=None
         answer = direct(model, dataset, case, stats, options)
     elif variant == "decide":
         answer = decide(model, dataset, case, stats)
+    elif variant == "explain":
+        answer = explain(model, dataset, case, stats, options)
     elif variant == "manual":
         answer = manual_loop(model, LocalTools(dataset, case), submit, stats, options, TASK, user)
     elif variant == "native":

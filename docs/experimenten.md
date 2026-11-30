@@ -926,3 +926,25 @@ Qwen3.5 4B haalt 12/60, met 44 keer alle 12 stappen op zonder oordeel: significa
 
 Daarmee zijn alle deelvragen gemeten. Samenvatting op 60 cases: `direct` 44 en `manual` 42 (Qwen3.5 4B, beide
 significant boven altijd `valid`), `native` = `mcp` 35 (Gemma) en 12 (Qwen3.5 4B), `multi` 32 (Gemma).
+
+## Plan: betere resultaten (2026-11-30)
+
+Vier ingrepen die de score kunnen verhogen, in één keten ([scripts/keten8.sh](../scripts/keten8.sh), gestart 30-11
+02:31 UTC). **Spelregel**: bijstellen gebeurt op de 20 cases van 17-11; de 60 cases van 27-11 blijven de toets. Zo
+stemmen we de opzet niet af op precies de cases waarop we het resultaat rapporteren.
+
+1. **Groter model**: Qwen3.5 9B via `direct`, zonder andere wijziging, meteen op 60 cases. In de proef vond het als
+   enige `unknown_client` én `illegal_address`; via `direct` is het snel genoeg (ongeveer 2,3 minuten per case).
+2. **Voorbeelden in de prompt** (`--examples`, nieuw): per regel één uitgewerkt voorbeeld en de volgorde van
+   controleren, op een verzonnen netwerk (andere adressen en registers dan in de data). Gericht op `illegal_address`.
+3. **Denken aan** (`--think on`), met en zonder voorbeelden. Een proef met een limiet van 4096 tokens liep bij de
+   eerste case na 900 seconden tegen de time-out van `ollama()`. Daarom 2048 tokens en een context van 8192;
+   ongeveer 8 à 9 minuten per case. Voor de 9B te traag, dus daar niet.
+4. **Script oordeelt, model legt uit** (variant `explain`, nieuw): `check()` geeft het oordeel, het model wijst de
+   transactie aan die de regel breekt en legt uit waarom. Het oordeel is per definitie juist; wat telt is
+   `explanation_correct`: breekt de aangewezen transactie op zichzelf die regel (en wijst het model bij een geldige
+   case niets aan)?
+
+Na de proeven kiest [scripts/kies_beste.py](../scripts/kies_beste.py) de beste instelling op de 20 cases (meeste
+juist, bij gelijkspel minder CPU): basis (13/20), voorbeelden, denken, of beide. Alleen een winnaar die niet de basis
+is, wordt op 60 cases getoetst; bij voorbeelden ook met de 9B. Verwacht klaar: 30-11 tussen 16:00 en 21:00 UTC.

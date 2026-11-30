@@ -133,7 +133,7 @@ def environment(models, args, dataset):
                            "quantization": ((tags.get(m) or {}).get("details") or {}).get("quantization_level")} for m in models},
             "dataset": dataset.name, "dataset_fingerprint": dataset.fingerprint, "source": dataset.source, "cases": len(dataset.cases),
             "num_ctx": args.num_ctx, "max_output_tokens": args.max_output_tokens, "temperature": args.temperature, "seed": args.seed,
-            "max_steps": runners.MAX_STEPS, "think": args.think}
+            "max_steps": runners.MAX_STEPS, "think": args.think, "examples": args.examples}
 
 
 def main(argv=None):
@@ -158,6 +158,8 @@ def main(argv=None):
     parser.add_argument("--think", choices=("on", "off"),
                         help="alleen voor modellen die kunnen denken: denken aan of uit; zonder deze optie wordt niets "
                              "meegestuurd en doet het model wat het standaard doet")
+    parser.add_argument("--examples", action="store_true",
+                        help="alleen voor direct: uitgewerkte voorbeelden per regel in de prompt, op een verzonnen netwerk")
     parser.add_argument("--out", default="results/results.jsonl", help="het JSONL-bestand met de uitkomsten")
     args = parser.parse_args(argv)
     models = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -206,6 +208,8 @@ def main(argv=None):
     options = {"temperature": args.temperature, "seed": args.seed, "num_ctx": args.num_ctx, "num_predict": args.max_output_tokens}
     if args.think:
         options["think"] = args.think == "on"
+    if args.examples:
+        options["examples"] = True
     total = len(models) * len(variants) * len(dataset.cases) * args.repeats
     print(f"{total} runs op de dataset {dataset.name} ({len(dataset.cases)} cases), waarvan {len(done)} al gedaan; uitkomsten in {out}")
     with out.open("a", encoding="utf-8") as f:
