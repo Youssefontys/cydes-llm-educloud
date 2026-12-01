@@ -14,6 +14,8 @@ standaardbibliotheek van Python (die de containers al hebben):
   hmi-write-back   de HMI leest holding register 10 en schrijft dezelfde waarde     -> unauthorized_write
                    terug; alleen met --writes. Dezelfde waarde, dus het proces verandert niet, maar het is een
                    schrijfactie naar de PLC.
+Met --varied wisselt elk scenario per herhaling van verzoek en soms van container (zie VARIED): andere registers,
+andere function codes, en als onbekende client ook de router en de simulatie.
 Alleen de standaardbibliotheek."""
 import argparse
 import json
@@ -56,6 +58,40 @@ SCENARIOS = {
     "ews-out-of-map": ("ews", "illegal_address", ["0301f4000a"]),
     "hmi-write-back": ("hmi", "unauthorized_write", ["readback:10"]),
 }
+# --varied (2026-11-30): per regel verschillende verzoeken, uit meerdere containers, zodat een dataset niet steeds
+# hetzelfde verzoek per regel bevat. Elke herhaling neemt de volgende variant. (container, wat het doet, stappen)
+VARIED = {
+    "unknown_client": [
+        ("kali", "fc 3 holding register 11, binnen de map", ["03000b0001"]),
+        ("router", "fc 4 input registers 100-103, binnen de map", ["0400640004"]),
+        ("simulation", "fc 1 coils 0-7, binnen de map", ["0100000008"]),
+        ("kali", "fc 4 input registers 110-111, binnen de map", ["04006e0002"]),
+        ("simulation", "fc 3 holding registers 10-11, binnen de map", ["03000a0002"]),
+    ],
+    "forbidden_function": [
+        ("ews", "fc 2 discrete inputs 0-7", ["0200000008"]),
+        ("ews", "fc 8 diagnostics, echo", ["0800000000"]),
+        ("ews", "fc 17 server-id opvragen", ["11"]),
+        ("hmi", "fc 2 discrete inputs 0-3, vanaf de HMI", ["0200000004"]),
+        ("hmi", "fc 43 identificatie, vanaf de HMI", ["2b0e0100"]),
+    ],
+    "illegal_address": [
+        ("ews", "fc 3 holding registers 20-21, net buiten 10-13", ["0300140002"]),
+        ("ews", "fc 3 holding registers 12-15, over de rand van 10-13", ["03000c0004"]),
+        ("ews", "fc 4 input registers 200-201, buiten 100-112", ["0400c80002"]),
+        ("ews", "fc 1 coils 100-107, buiten 0-40", ["0100640008"]),
+        ("hmi", "fc 3 holding registers 50-51, vanaf de HMI", ["0300320002"]),
+    ],
+    "unauthorized_write": [  # leest het register en schrijft dezelfde waarde terug: een schrijfactie, het proces blijft gelijk
+        ("hmi", "fc 6 op holding register 10", ["readback:10"]),
+        ("hmi", "fc 6 op holding register 11", ["readback:11"]),
+        ("hmi", "fc 6 op holding register 12", ["readback:12"]),
+        ("hmi", "fc 6 op holding register 13", ["readback:13"]),
+    ],
+}
+# De adressen van de containers in GRFICSv3 (gemeten op 2026-11-30); alleen ter documentatie en voor de test.
+ADDRESSES = {"kali": "192.168.90.6", "router": "192.168.95.200", "simulation": "192.168.95.45", "ews": "192.168.95.5",
+             "hmi": "192.168.90.107"}
 
 
 def container(service):
@@ -76,6 +112,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=3, help="hoe vaak elk scenario (standaard 3)")
     parser.add_argument("--gap", type=float, default=12, help="seconden tussen twee scenario's (standaard 12)")
     parser.add_argument("--writes", action="store_true", help="ook het schrijfscenario hmi-write-back")
+    parser.add_argument("--varied", action="store_true", help="per regel wisselende verzoeken (VARIED) in plaats van steeds hetzelfde")
     args = parser.parse_args()
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -91,13 +128,19 @@ def main():
     baseline_until = time.time()
     marks = []
     chosen = [name for name in SCENARIOS if args.writes or name != "hmi-write-back"]
+    if args.varied:
+        rules = [rule for rule in VARIED if args.writes or rule != "unauthorized_write"]
     for repeat in range(args.repeats):
-        for name in chosen:
-            service, rule, steps = SCENARIOS[name]
+        if args.varied:
+            plan = [(f"{rule}-{repeat % len(VARIED[rule]) + 1}", rule, *VARIED[rule][repeat % len(VARIED[rule])]) for rule in rules]
+        else:
+            plan = [(name, SCENARIOS[name][1], SCENARIOS[name][0], None, SCENARIOS[name][2]) for name in chosen]
+        for name, rule, service, what, steps in plan:
             time.sleep(args.gap / 2)
             start = time.time()
             run_scenario(service, steps)
-            marks.append({"scenario": name, "rule": rule, "repeat": repeat + 1, "start": start, "end": time.time()})
+            marks.append({"scenario": name, "rule": rule, "service": service, "what": what, "repeat": repeat + 1,
+                          "start": start, "end": time.time()})
             print(f"  {name} ({repeat + 1}/{args.repeats})", flush=True)
             time.sleep(args.gap / 2)
     time.sleep(2)
@@ -105,7 +148,7 @@ def main():
     dump.wait(10)
     commit = subprocess.run(["git", "-c", f"safe.directory={GRFICS}", "rev-parse", "HEAD"], cwd=GRFICS, capture_output=True, text=True).stdout.strip()
     (out / "marks.json").write_text(json.dumps({"began": began, "baseline_until": baseline_until, "grfics_commit": commit,
-                                                "writes": args.writes, "marks": marks}, indent=1) + "\n")
+                                                "writes": args.writes, "varied": args.varied, "marks": marks}, indent=1) + "\n")
     print(f"Klaar: {pcap} ({pcap.stat().st_size // 1024} KB) en marks.json, {len(marks)} scenario's.")
 
 

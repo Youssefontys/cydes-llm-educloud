@@ -204,6 +204,27 @@ class Synthetic(unittest.TestCase):
 
 
 class Grfics(unittest.TestCase):
+    def test_every_varied_scenario_breaks_exactly_its_own_rule(self):
+        """Elk verzoek uit collect.VARIED, zoals pcap.py het leest, breekt onder het beleid van de echte opname precies
+        de bedoelde regel; het lezende deel van een readback breekt niets. Anders valt het venster weg bij build."""
+        from bench import collect
+        policy = json.loads((pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-27.json").read_text(encoding="utf-8"))["policy"]
+        for rule, variants in collect.VARIED.items():
+            self.assertGreaterEqual(len(variants), 4, rule)
+            for service, what, steps in variants:
+                src = collect.ADDRESSES[service]
+                for step in steps:
+                    if step.startswith("readback:"):
+                        addr = int(step.split(":")[1])
+                        read = {"src": src, "dst": grfics.PLC, "fc": 3, "addr": addr, "count": 1}
+                        write = {"src": src, "dst": grfics.PLC, "fc": 6, "addr": addr, "count": 1}
+                        self.assertEqual(grfics.check(policy, [read]), [], what)
+                        self.assertEqual(grfics.check(policy, [write]), [rule], what)
+                    else:
+                        fc, addr, count, _ = pcap._request(bytes.fromhex(step))
+                        t = {"src": src, "dst": grfics.PLC, "fc": fc, "addr": addr, "count": count}
+                        self.assertEqual(grfics.check(policy, [t]), [rule], what)
+
     def test_pcap_gives_the_requests_with_their_exceptions(self):
         raw, _ = grfics_traffic(seconds=2)
         rows = pcap.transactions(raw)

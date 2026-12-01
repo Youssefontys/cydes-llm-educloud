@@ -948,3 +948,74 @@ stemmen we de opzet niet af op precies de cases waarop we het resultaat rapporte
 Na de proeven kiest [scripts/kies_beste.py](../scripts/kies_beste.py) de beste instelling op de 20 cases (meeste
 juist, bij gelijkspel minder CPU): basis (13/20), voorbeelden, denken, of beide. Alleen een winnaar die niet de basis
 is, wordt op 60 cases getoetst; bij voorbeelden ook met de 9B. Verwacht klaar: 30-11 tussen 16:00 en 21:00 UTC.
+
+## Gemeten: betere resultaten (2026-11-30 en 12-01)
+
+`keten8.sh` liep van 30-11 02:31 tot 17:09 UTC, `keten9.sh` daarna tot 12-01. Alles via `direct`, temperatuur 0.
+
+**Een fout in de uitvoering**: het commando om het denken na 5 proefruns te stoppen (en `keten8b.sh` te starten)
+kwam door een weggevallen VPN-verbinding pas op 12-01 02:48 aan. Toen was keten8 al helemaal klaar en liep de
+oorspronkelijke keten9 bij zijn laatste meting. Het commando stopte die keten9 (zijn lopende meting draaide als los
+proces door) en startte een tweede keten9, die naar hetzelfde uitvoerbestand zou gaan schrijven. Die is binnen een
+minuut gestopt, voordat hij iets schreef; het bestand heeft geen dubbele regels. Alleen het logbestand van keten9 is
+overschreven. `keten8b.sh` deed niets meer, omdat alle runs al gedaan waren.
+
+### Proef op de 20 cases van 17-11
+
+| Instelling (Qwen3.5 4B) | Juist | Opmerking |
+|---|---|---|
+| basis | 13/20 | meting van 24-11 |
+| voorbeelden | **15/20** | 2 meer, precies de marge; geen vals alarm (basis 2) |
+| denken | 0/20 | alle 20 op de limiet van 2048 tokens, geen antwoord; 2,9 uur |
+| voorbeelden + denken | 0/20 | idem; 3,1 uur |
+
+Denken aan werkt met deze limiet dus niet, en een hogere limiet past niet binnen de time-out van 900 seconden.
+`kies_beste.py` koos de voorbeelden.
+
+### Op de 60 cases van 27-11
+
+| Variant | Juist | 95%-interval | unknown_client | forbidden_function | illegal_address | Vals alarm | Geen oordeel | CPU-s per juist |
+|---|---|---|---|---|---|---|---|---|
+| Qwen3.5 4B (basis, 27-11) | 44/60 | 37-50 | 7/10 | 9/10 | 0/10 | 2/30 | 0 | 454 |
+| Qwen3.5 4B + voorbeelden | 44/60 | 37-51 | 7/10 | 7/10 | 0/10 | 0/30 | 3 | 538 |
+| Qwen3.5 9B | 40/60 | 33-47 | 10/10 | 0/10 | 0/10 | 0/30 | 0 | 836 |
+| **Qwen3.5 9B + voorbeelden** | **49/60** | 43-55 | 10/10 | 0/10 | **9/10** | 0/30 | 0 | 783 |
+| altijd `valid` | 30/60 | 22-38 | 0/10 | 0/10 | 0/10 | 0/30 | 0 | 0 |
+
+- **9B met voorbeelden is het beste resultaat tot nu toe**: 49/60, geen vals alarm, en als eerste 9 van de 10
+  `illegal_address`. De voorbeelden doen dat: dezelfde 9B zonder voorbeelden haalt 40/60 (0 tegen 9 cases, p = 0,004).
+- **Tegen de 4B (basis, 44/60) is het verschil niet significant** (14 tegen 9 cases, p = 0,40). Beide hebben een blinde vlek:
+  de 9B mist alle `forbidden_function` (zegt 7 keer `valid`, 3 keer `unknown_client`), de 4B alle `illegal_address`.
+- **Bij de 4B veranderen de voorbeelden de score niet** (44 → 44, 4 tegen 4 cases); minder vals alarm, iets minder
+  `forbidden_function`. De winst op de proef (15 tegen 13) hield op de toets dus geen stand.
+
+### Op de gevarieerde dataset van 30-11 (70 cases)
+
+Nieuwe opname met `collect.py --varied --writes`: per regel 4 à 5 verschillende verzoeken, uit meerdere containers
+(Kali, router en simulatie als onbekende client; EWS en HMI met fc 2, 8, 17 en 43; registers net buiten de map, over
+de rand, en in andere tabellen), en het schrijfscenario. Geen van die verzoeken zat in de oude datasets. 70 cases: 30
+valid, 10 per regel, niets weggevallen; het beleid is identiek. Dataset:
+[data/grfics-2026-11-30-varied.json](../data/grfics-2026-11-30-varied.json) (fingerprint `ca5e6809b5e9`).
+
+| Variant | Juist | 95%-interval | unknown_client | forbidden_function | illegal_address | unauthorized_write | Vals alarm | Geen oordeel | CPU-s per juist |
+|---|---|---|---|---|---|---|---|---|---|
+| Qwen3.5 4B | 42/70 | 34-50 | 10/10 | 4/10 | 0/10 | 0/10 | 2/30 | 0 | 561 |
+| Qwen3.5 4B + voorbeelden | 47/70 | 39-55 | 10/10 | 7/10 | 0/10 | 0/10 | 0/30 | 1 | 564 |
+| Qwen3.5 9B | 38/70 | 30-46 | 10/10 | 0/10 | 0/10 | 0/10 | 2/30 | 0 | 1.030 |
+| altijd `valid` | 30/70 | 22-38 | 0/10 | 0/10 | 0/10 | 0/10 | 0/30 | 0 | 0 |
+
+- Alle drie significant beter dan altijd `valid` (4B + voorbeelden: 17 tegen 0 cases, p = 0,00002).
+- Voorbeelden helpen de 4B hier wel iets (47 tegen 42), maar niet significant (6 tegen 1 cases, p = 0,13).
+- **`illegal_address` en `unauthorized_write`: 0 van de 10 bij alle drie.** Bij `unauthorized_write` zegt de 4B met
+  voorbeelden 6 keer `unknown_client` en 4 keer `valid`: het herkent niet dat de HMI wel mag lezen maar niet schrijven.
+
+### Script oordeelt, model legt uit (`explain`, Qwen3.5 4B)
+
+| Dataset | Juiste transactie aangewezen | Per regel | Valid zonder transactie |
+|---|---|---|---|
+| 60 cases (27-11) | 29/30 | uc 10/10, ff 10/10, ia 9/10 | 30/30 |
+| gevarieerd (30-11) | 31/40 | uc 10/10, ff 9/10, ia 2/10, uw 10/10 | 29/30 |
+
+Als uitleg naast een script is het model goed bruikbaar: het wijst bijna altijd de juiste transactie aan, ook bij
+`unauthorized_write`, dat het zelf nooit vond. Alleen subtiele overschrijdingen van de registermap (net buiten de
+map, of over de rand) wijst het op de gevarieerde dataset zelden goed aan.
