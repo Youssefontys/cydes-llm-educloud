@@ -1002,9 +1002,16 @@ valid, 10 per regel, niets weggevallen; het beleid is identiek. Dataset:
 | Qwen3.5 4B | 42/70 | 34-50 | 10/10 | 4/10 | 0/10 | 0/10 | 2/30 | 0 | 561 |
 | Qwen3.5 4B + voorbeelden | 47/70 | 39-55 | 10/10 | 7/10 | 0/10 | 0/10 | 0/30 | 1 | 564 |
 | Qwen3.5 9B | 38/70 | 30-46 | 10/10 | 0/10 | 0/10 | 0/10 | 2/30 | 0 | 1.030 |
+| Qwen3.5 9B + voorbeelden | 40/70 | 32-48 | 9/10 | 0/10 | 1/10 | 0/10 | 0/30 | 0 | 1.122 |
 | altijd `valid` | 30/70 | 22-38 | 0/10 | 0/10 | 0/10 | 0/10 | 0/30 | 0 | 0 |
 
-- Alle drie significant beter dan altijd `valid` (4B + voorbeelden: 17 tegen 0 cases, p = 0,00002).
+- **Het resultaat van de 9B met voorbeelden houdt geen stand.** Op de 60 cases 49/60 met 9 van de 10
+  `illegal_address`; hier 40/70 met 1 van de 10. In de dataset van 27-11 lag elke `illegal_address` ver buiten de
+  map (steeds register 500). Hier ligt het verzoek net buiten de map (20-21), over de rand (12-15), in een andere
+  tabel (input register 200, coil 100) of komt het van de HMI; dat ziet de 9B niet en noemt het 8 keer `valid`. Alleen
+  input register 200 vond hij, één keer. Op deze dataset is de 4B met voorbeelden significant beter dan de 9B met
+  voorbeelden (8 tegen 1 cases, p = 0,04).
+- Alle vier significant beter dan altijd `valid` (4B + voorbeelden: 17 tegen 0 cases, p = 0,00002).
 - Voorbeelden helpen de 4B hier wel iets (47 tegen 42), maar niet significant (6 tegen 1 cases, p = 0,13).
 - **`illegal_address` en `unauthorized_write`: 0 van de 10 bij alle drie.** Bij `unauthorized_write` zegt de 4B met
   voorbeelden 6 keer `unknown_client` en 4 keer `valid`: het herkent niet dat de HMI wel mag lezen maar niet schrijven.
@@ -1019,3 +1026,18 @@ valid, 10 per regel, niets weggevallen; het beleid is identiek. Dataset:
 Als uitleg naast een script is het model goed bruikbaar: het wijst bijna altijd de juiste transactie aan, ook bij
 `unauthorized_write`, dat het zelf nooit vond. Alleen subtiele overschrijdingen van de registermap (net buiten de
 map, of over de rand) wijst het op de gevarieerde dataset zelden goed aan.
+
+### Uitkomst van het spoor "betere resultaten"
+
+- **De beste instelling op nieuwe verzoeken is Qwen3.5 4B met voorbeelden**: 47/70 (67%), geen vals alarm. Dat is
+  niet significant beter dan zonder voorbeelden (42/70). Op de 60 cases van 27-11 maakten de voorbeelden voor de 4B
+  niets uit (44 → 44).
+- **Een groter model helpt niet.** De 9B is zonder voorbeelden op beide datasets iets slechter dan de 4B, twee keer
+  zo duur per juist oordeel, en mist alle `forbidden_function`.
+- **De tweede les van de toetsdataset.** De 49/60 van de 9B met voorbeelden leek een doorbraak, maar hing aan één
+  soort `illegal_address` die in de oude data steeds terugkwam. Zonder de gevarieerde dataset hadden we die
+  instelling als beste gerapporteerd. Een verbetering is pas een verbetering als ze werkt op verzoeken die niet in de
+  proef of de eerdere toets zaten.
+- **Denken aan** werkt met een limiet van 2048 tokens niet (0/40), en meer past niet binnen de time-out.
+- **Als uitleg naast een script** is het model goed bruikbaar (31 van de 40 keer de juiste transactie op nieuwe
+  verzoeken, 10 van de 10 bij `unauthorized_write`, dat het zelf nooit vond).
