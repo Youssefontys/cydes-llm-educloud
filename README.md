@@ -20,7 +20,10 @@ onder [Metingen](#metingen), met datum. De hoofdmeting (2026-11-27, 60 cases): Q
 cases nog de beste, komt op 32/60 en is niet beter dan altijd `valid`. `native` en `mcp` geven op 60 cases per case precies hetzelfde oordeel (Gemma 35/60, Qwen3.5 4B 12/60):
 MCP voegt niets toe en kost bijna niets. Pogingen tot betere resultaten (2026-11-30): op een nieuwe, gevarieerde
 dataset (70 cases, andere verzoeken per regel) haalt Qwen3.5 4B met voorbeelden in de prompt 47/70; Qwen3.5 9B met
-voorbeelden haalde op de oude 60 cases 49/60, maar op de gevarieerde dataset 40/70. Zie
+voorbeelden haalde op de oude 60 cases 49/60, maar op de gevarieerde dataset 40/70. Wat wel werkt (2026-12-03): het
+model zet het beleid, als tekst, om in regels die de code toepast. Qwen3.5 4B deed dat 6 van de 6 keer foutloos, en
+daarmee zijn alle 220 cases van de vier datasets goed; laat je het model zelf controleren, ook opgedeeld in een
+checklist of in vragen per regel, dan scoort het onder altijd `valid`. Zie
 [docs/experimenten.md](docs/experimenten.md).
 
 ## De taak: Modbus-verkeer bij de PLC toetsen aan een beleid
@@ -418,6 +421,7 @@ Waarom we iets probeerden, en wat dat liet zien: [docs/experimenten.md](docs/exp
 | 2026-11-27 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, gemma4:e2b-it-qat | grfics-2026-11-27.json (60 cases) | [Qwen](results/2026-11-27-qwen3.5-4b-60cases.jsonl), [Gemma](results/2026-11-27-gemma4-e2b-60cases.jsonl) | **hoofdmeting**; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-11-28 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, gemma4:e2b-it-qat | grfics-2026-11-27.json (60 cases) | [Gemma](results/2026-11-28-gemma4-e2b-native-mcp-60cases.jsonl), [Qwen](results/2026-11-28-qwen3.5-4b-native-mcp-60cases.jsonl) | `native` tegen `mcp`, met gelijke tool-beschrijvingen: identiek; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-11-30 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | grfics-2026-11-17.json (proef), grfics-2026-11-27.json (60), grfics-2026-11-30-varied.json (70) | `results/2026-11-30-*.jsonl` | voorbeelden, denken, groter model, `explain`; zie [docs/experimenten.md](docs/experimenten.md) |
+| 2026-12-03 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | grfics-2026-12-03-varied2.json (70) en alle eerdere | `results/2026-12-03-*.jsonl` | `rules` (11/12 exact), `checklist`, `split`, `--lookup`; zie [docs/experimenten.md](docs/experimenten.md) |
 
 Een proefrun telt niet als meting: die is om te zien dat de keten werkt. Zet bij een meting die telt het JSONL-bestand
 in git (`git add -f results/<naam>.jsonl`) en de tabellen van `bench.report` hieronder.

@@ -1113,3 +1113,58 @@ niet. Het model blijft bij de meest opvallende server. Daarom een vierde aanpak:
 in geen eerdere dataset zaten (andere randen, fc 7, 11, 24, 8 en 17, schrijven met fc 16 en fc 5). Het beleid is
 identiek. Keten: [scripts/keten10.sh](../scripts/keten10.sh), gestart 03-12 06:25 UTC; eerst `rules` met beide modellen
 en herhalingen, dan de basis, de basis met voorbeelden, `checklist --lookup`, `split` en `checklist`.
+
+## Gemeten: het werk anders verdelen (2026-12-03)
+
+`keten10.sh`, klaar 03-12 21:41 UTC. Toets op de dataset van 03-12 (VARIED2, 70 cases, 19 nieuwe verzoeken),
+Qwen3.5 4B, temperatuur 0. Bestanden: `results/2026-12-03-*.jsonl`.
+
+### Het model schrijft de regels (`rules`)
+
+12 runs: 4B en 9B, elk temperatuur 0 en 5 keer 0,7 (seeds 1-5). Het beleid als tekst (2.179 tekens, 795 tokens).
+
+| Model | Runs met precies het beleid | Cases goed per run (4 datasets, 220 samen) | Tijd per run |
+|---|---|---|---|
+| Qwen3.5 4B | **6 van 6** | 220/220, elke run | 196-222 s |
+| Qwen3.5 9B | 5 van 6 | 220/220 in de 5 goede runs | 338-441 s |
+
+De mislukte run (9B, temperatuur 0,7, seed 2) schreef alle registerbereiken één te laag (bijvoorbeeld 9-12 in plaats
+van 10-13 voor de PLC, en 0-1 in plaats van 1-2 voor de veldapparaten). Clients en function codes klopten. Met die
+regels keurt de controle vrijwel al het normale verkeer af: 9/20, 30/60, 30/70 en 30/70.
+
+**Guardrail, achteraf doorgerekend**: pas geschreven regels eerst toe op een eerdere, gelabelde opname (de 20 cases
+van 17-11) en accepteer ze alleen als die foutloos uitkomt. Het echte beleid keurt 0 van de 11 valid-vensters af; de
+mislukte regelset 11 van de 11. Alle 11 goede regelsets halen 20/20 en worden geaccepteerd, de foute wordt
+tegengehouden. Kanttekening: het beleid is afgeleid uit normaal verkeer, dus alleen valid-vensters controleren vangt
+regels die te streng zijn, niet regels die te ruim zijn; daarvoor horen ook de gelabelde overtredingen in de controle.
+Met de 9 overtredingen van 17-11 erbij is de controle in deze meting precies gelijk aan "de regels zijn exact".
+
+### Het model controleert zelf, opgedeeld
+
+| Variant | Juist | unknown_client | forbidden_function | illegal_address | unauthorized_write | Vals alarm | Tijd per case |
+|---|---|---|---|---|---|---|---|
+| `direct` (basis) | 43/70 | 9/10 | 5/10 | 0/10 | 0/10 | 1/30 | 1,4 min |
+| `direct` + voorbeelden | **45/70** | 6/10 | 9/10 | 0/10 | 0/10 | 0/30 | 1,5 min |
+| `checklist` | 26/70 | 7/10 | 9/10 | 9/10 | 1/10 | **30/30** | 4,1 min |
+| `checklist --lookup` | 20/70 | 9/10 | 2/10 | 5/10 | 1/10 | 27/30 | 4,2 min |
+| `split` | 10/70 | 10/10 | 0/10 | 0/10 | 0/10 | **30/30** | 1,0 min |
+| altijd `valid` | 30/70 | 0/10 | 0/10 | 0/10 | 0/10 | 0/30 | - |
+
+- **Alle drie de opgedeelde varianten zitten onder altijd `valid`**; `split` significant (10 tegen 30 cases, p = 0,002).
+- **`checklist` lijkt overtredingen te vinden (9/10 `illegal_address`), maar dat is schijn**: het keurt elke case af,
+  ook alle 30 valid-cases, omdat het bij de polls naar de veldapparaten de registermap van de PLC gebruikt. Een case
+  met een echte `illegal_address` krijgt daardoor toevallig het goede label.
+- **`checklist --lookup`** (het beleid van de eigen dst erbij) verschuift de fout alleen: 27 van de 30 valid-cases
+  krijgen nu `unknown_client`, omdat het model de HMI, die als client in de lijst staat met `write: false`, als
+  onbekend invult.
+- **`split`** noemt bij elke case de polls van de PLC als onbekende client: 30 van de 30 valid-cases fout.
+- **De basis houdt stand op nieuwe verzoeken** (43 en 45 van de 70, significant boven altijd `valid`), met dezelfde
+  blinde vlekken: `illegal_address` en `unauthorized_write` 0 van de 10.
+
+### Uitkomst
+
+Een klein model kan dit beleid betrouwbaar omzetten in regels (11 van de 12 runs exact, de 4B 6 van de 6), en een
+controle op een eerdere opname vangt de uitzondering. Het controleren zelf kan het niet, ook niet als je het opdeelt
+in een checklist of in vragen per regel, en ook niet als de code het opzoeken doet: het model haalt servers en
+clients door elkaar en leest "mag niet schrijven" als "hoort er niet bij". De werkende verdeling is: het model
+begrijpt het beleid, de code controleert, en de code controleert ook het werk van het model.
