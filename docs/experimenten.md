@@ -1041,3 +1041,39 @@ map, of over de rand) wijst het op de gevarieerde dataset zelden goed aan.
 - **Denken aan** werkt met een limiet van 2048 tokens niet (0/40), en meer past niet binnen de time-out.
 - **Als uitleg naast een script** is het model goed bruikbaar (31 van de 40 keer de juiste transactie op nieuwe
   verzoeken, 10 van de 10 bij `unauthorized_write`, dat het zelf nooit vond).
+
+## Berekend: resultaten per soort verzoek (2026-12-03)
+
+Geen nieuwe runs; de bestaande metingen per verzoek uitgesplitst, in plaats van meer cases te draaien. Meer cases van
+dezelfde verzoeken geven een smaller interval, maar bij temperatuur 0 geeft hetzelfde verzoek bijna altijd hetzelfde
+oordeel: de effectieve steekproef is het aantal verschillende verzoeken (3 in de dataset van 27-11, 19 in de
+gevarieerde), niet het aantal cases. Gevonden met de juiste regel; 4B en 9B via `direct`, +vb met voorbeelden,
+"uitleg" is `explain` (aangewezen transactie klopt).
+
+| Regel | Verzoek | Dataset | Cases | 4B | 4B +vb | 9B | 9B +vb | Uitleg |
+|---|---|---|---|---|---|---|---|---|
+| unknown_client | Kali fc 3 reg 10-13 | 27-11 | 10 | 7 | 7 | 10 | 10 | 10 |
+| unknown_client | Kali fc 3 reg 11 | 30-11 | 2 | 2 | 2 | 2 | 2 | 2 |
+| unknown_client | Kali fc 4 reg 110-111 | 30-11 | 2 | 2 | 2 | 2 | 1 | 2 |
+| unknown_client | router fc 4 reg 100-103 | 30-11 | 2 | 2 | 2 | 2 | 2 | 2 |
+| unknown_client | simulatie fc 1 coils 0-7 | 30-11 | 2 | 2 | 2 | 2 | 2 | 2 |
+| unknown_client | simulatie fc 3 reg 10-11 | 30-11 | 2 | 2 | 2 | 2 | 2 | 2 |
+| forbidden_function | EWS fc 43 | 27-11 | 10 | 9 | 7 | 0 | 0 | 10 |
+| forbidden_function | EWS fc 17 | 30-11 | 2 | 2 | 2 | 0 | 0 | 2 |
+| forbidden_function | EWS fc 2 | 30-11 | 2 | 0 | 2 | 0 | 0 | 2 |
+| forbidden_function | EWS fc 8 | 30-11 | 2 | 0 | 2 | 0 | 0 | 2 |
+| forbidden_function | HMI fc 2 | 30-11 | 2 | 0 | 0 | 0 | 0 | 1 |
+| forbidden_function | HMI fc 43 | 30-11 | 2 | 2 | 1 | 0 | 0 | 2 |
+| illegal_address | EWS fc 3 reg 500 | 27-11 | 10 | 0 | 0 | 0 | 9 | 9 |
+| illegal_address | EWS fc 4 reg 200-201 | 30-11 | 2 | 0 | 0 | 0 | 1 | 2 |
+| illegal_address | EWS fc 3 reg 20-21 | 30-11 | 2 | 0 | 0 | 0 | 0 | 0 |
+| illegal_address | EWS fc 3 reg 12-15 | 30-11 | 2 | 0 | 0 | 0 | 0 | 0 |
+| illegal_address | EWS fc 1 coils 100-107 | 30-11 | 2 | 0 | 0 | 0 | 0 | 0 |
+| illegal_address | HMI fc 3 reg 50-51 | 30-11 | 2 | 0 | 0 | 0 | 0 | 0 |
+| unauthorized_write | HMI fc 6 reg 10-13 | 30-11 | 10 | 0 | 0 | 0 | 0 | 10 |
+
+Op 19 van de 19 verzoeken van 30-11 gaf de 4B zonder voorbeelden twee keer dezelfde uitkomst; over alle vier de
+instellingen samen was dat 73 van de 76 keer zo. Patroon: `unknown_client` vindt elke instelling; `forbidden_function`
+hangt af van de function code (fc 43 en 17 wel, fc 2 en 8 alleen met voorbeelden, fc 2 vanaf de HMI nooit) en de 9B
+vindt het nooit; `illegal_address` alleen ver buiten de map en alleen de 9B met voorbeelden; `unauthorized_write`
+nooit, terwijl de uitleg-variant de schrijfactie 10 van de 10 keer aanwijst. Ook in het verslag opgenomen.
