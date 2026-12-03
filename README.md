@@ -175,7 +175,7 @@ zonder het pakket `mcp`).
 ### 2. Inloggen op Educloud en sleutels aanmaken
 
 1. Zet de VPN aan en log in op `https://educloud.fontysict.nl` met je Fontys-gegevens.
-2. **API-sleutels.** Educloud is CloudStack. Open je profiel (je naam rechtsboven) en kies *Generate keys*. Je krijgt
+2. **API-sleutels.** Educloud is Apache CloudStack, dus de menu's heten zoals daar. Open je profiel (je naam rechtsboven) en kies *Generate keys*. Je krijgt
    een *API key* en een *Secret key*. Bewaar ze; Terraform logt er namens jou mee in.
 3. **SSH-sleutelpaar.** Maak lokaal een sleutel als je er nog geen hebt:
    ```bash
@@ -184,7 +184,7 @@ zonder het pakket `mcp`).
    Kopieer de inhoud van `~/.ssh/id_ed25519.pub`. In Educloud: *Compute* → *SSH key pairs* → *Create a SSH key pair*,
    geef het een naam en plak de publieke sleutel erin. Die naam heb je zo nodig.
 
-De precieze menunamen kunnen per versie van Educloud iets verschillen.
+Meer over deze schermen staat in de documentatie van Apache CloudStack (*API keys* en *SSH key pairs*).
 
 ### 3. De sleutels invullen
 

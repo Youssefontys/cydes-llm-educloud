@@ -1077,3 +1077,39 @@ instellingen samen was dat 73 van de 76 keer zo. Patroon: `unknown_client` vindt
 hangt af van de function code (fc 43 en 17 wel, fc 2 en 8 alleen met voorbeelden, fc 2 vanaf de HMI nooit) en de 9B
 vindt het nooit; `illegal_address` alleen ver buiten de map en alleen de 9B met voorbeelden; `unauthorized_write`
 nooit, terwijl de uitleg-variant de schrijfactie 10 van de 10 keer aanwijst. Ook in het verslag opgenomen.
+
+## Plan en rooktest: het controleren opdelen of de regels laten schrijven (2026-12-03)
+
+Na de uitsplitsing per verzoek was de hypothese: het model kent de regels, maar controleert ze niet; het oordeelt op
+wat opvalt. Drie aanpakken die het werk anders verdelen (code in [bench/structured.py](../bench/structured.py) en
+[bench/rules.py](../bench/rules.py)):
+
+- **`checklist`**: één aanroep, per transactie een checklist in een vorm die Ollama afdwingt (JSON-schema); de code
+  trekt de conclusie. Op ingekort bewijs: alleen src, dst, fc, addr en count, gelijke transacties samengevoegd. De
+  prompt gaat van ongeveer 3.250 naar 1.900 tokens.
+- **`split`**: vier kleine vragen, één per regel, elk met alleen het stuk beleid dat die regel nodig heeft.
+- **`rules`**: het model krijgt het beleid als gewone tekst en zet het om in regels; `check()` past ze toe op alle
+  cases. Eén aanroep per beleid.
+
+**Rooktest** op 3 cases van de proefset (30-11): één valid, één `illegal_address`, één `unauthorized_write`.
+
+| Aanpak | Uitkomst |
+|---|---|
+| `rules` (4B, temperatuur 0) | **precies het beleid**; daarmee 20/20, 60/60 en 70/70 op de drie datasets. 230 s, 795 tokens in, 999 uit |
+| `checklist` | het formaat klopt (15 checks voor 15 transacties), het oordeel niet: 1 van de 3. Ongeveer 4,5 minuut per case |
+| `split` | 0 van de 3; bij elke vraag noemt het model transactie 0 tot en met 11 |
+
+**Diagnose** (2 cases, checklist bewaard, vragen van `split` verduidelijkt): bij de polls van de PLC naar de
+veldapparaten (.10 tot .15) pakt het model het beleid van de **PLC** in plaats van dat van het veldapparaat: de
+registermap 10-13 en de clients van de PLC. Daarnaast koppelt het fc 4 aan de holding registers en noemt het een
+leesverzoek met fc 3 een schrijfactie. Duidelijkere vragen ("alleen de lijst van zijn eigen dst") hielpen bij `split`
+niet. Het model blijft bij de meest opvallende server. Daarom een vierde aanpak:
+
+- **`checklist --lookup`**: de code zet bij elke transactie het beleid van zijn eigen dst; het model hoeft alleen nog
+  te vergelijken.
+
+**Toets** op een nieuwe dataset ([data/grfics-2026-12-03-varied2.json](../data/grfics-2026-12-03-varied2.json),
+`collect.py --varied 2 --writes`, fingerprint `4c4ebed020e2`): 70 cases, 30 valid en 10 per regel, met 19 verzoeken die
+in geen eerdere dataset zaten (andere randen, fc 7, 11, 24, 8 en 17, schrijven met fc 16 en fc 5). Het beleid is
+identiek. Keten: [scripts/keten10.sh](../scripts/keten10.sh), gestart 03-12 06:25 UTC; eerst `rules` met beide modellen
+en herhalingen, dan de basis, de basis met voorbeelden, `checklist --lookup`, `split` en `checklist`.

@@ -67,13 +67,25 @@ CHECKLIST_SCHEMA = {"type": "object", "properties": {"checks": {"type": "array",
 
 
 def checklist(model, dataset, case, stats, options):
+    """Met options["lookup"] (--lookup) zoekt de code per transactie het beleid van zijn eigen dst op en zet het erbij:
+    toegestane clients met schrijfrecht, function codes en registermap. Het model hoeft dan alleen te vergelijken.
+    Aanleiding: zonder lookup pakte het model bij verkeer naar de veldapparaten steeds het beleid van de PLC."""
     policy = _policy(dataset)
     transactions = compact(case)
-    evidence = {"policy": grfics.model_policy(policy), "register_maps": {ip: s["map"] for ip, s in policy["servers"].items()},
-                "transactions": transactions}
+    if options.get("lookup"):
+        for t in transactions:
+            s = policy["servers"].get(t["dst"])
+            t["dst_policy"] = ({"clients": {c: {"write": v["write"]} for c, v in s["clients"].items()}, "function_codes": s["functions"],
+                                "map": s["map"]} if s else "not a server in the policy")
+        evidence = {"rules": policy["rules"], "transactions": transactions}
+    else:
+        evidence = {"policy": grfics.model_policy(policy), "register_maps": {ip: s["map"] for ip, s in policy["servers"].items()},
+                    "transactions": transactions}
     system = (
         "You check Modbus/TCP traffic against a security policy, one transaction at a time. Fill in one check per "
-        "transaction, for every transaction, in order of i. For each transaction:\n"
+        "transaction, for every transaction, in order of i. "
+        + ("Each transaction carries dst_policy: the policy of its own dst. Use only that. " if options.get("lookup") else "")
+        + "For each transaction:\n"
         "- client_listed: is src listed under clients of the server dst in the policy?\n"
         "- fc: copy the function code. fc_allowed: is fc in function_codes of the server dst?\n"
         f"- table: the table this function code touches. {_table_note()} Use 'none' if it touches no table.\n"
@@ -104,6 +116,7 @@ def checklist(model, dataset, case, stats, options):
         elif c.get("is_write") is True and c.get("client_may_write") is False:
             broken.add("unauthorized_write")
     stats["checklist_items"], stats["transactions_compact"] = len(checks), len(transactions)
+    stats["checks"] = checks  # de ingevulde checklist zelf: zo is na te gaan welk vakje het model fout invulde
     return {"verdict": _verdict(broken), "reason": f"checklist: {', '.join(sorted(broken)) or 'nothing broken'}"}
 
 
@@ -114,18 +127,20 @@ INDICES_SCHEMA = {"type": "object", "properties": {"violations": {"type": "array
 def _questions(policy):
     servers = policy["servers"]
     return {
-        "unknown_client": ("Allowed clients per server: " + json.dumps({ip: sorted(s["clients"]) for ip, s in servers.items()})
-                           + ". List the i of every transaction whose src is not an allowed client of its dst."),
-        "forbidden_function": ("Allowed function codes per server: " + json.dumps({ip: s["functions"] for ip, s in servers.items()})
-                               + ". List the i of every transaction whose fc is not in the list of its dst."),
-        "illegal_address": ("Register map per server (inclusive ranges): " + json.dumps({ip: s["map"] for ip, s in servers.items()})
+        "unknown_client": ("Allowed clients (src) per server (dst): " + json.dumps({ip: sorted(s["clients"]) for ip, s in servers.items()})
+                           + ". A transaction breaks this rule only if its src is missing from the list of its own dst. "
+                           "List the i of those transactions."),
+        "forbidden_function": ("Accepted function codes per server (dst): " + json.dumps({ip: s["functions"] for ip, s in servers.items()})
+                               + ". A transaction breaks this rule only if its fc is missing from the list of its own dst. "
+                               "List the i of those transactions."),
+        "illegal_address": ("Register map per server (dst), inclusive ranges: " + json.dumps({ip: s["map"] for ip, s in servers.items()})
                             + f". {_table_note()} A transaction touches registers addr through addr + count - 1 of its "
-                            "table. List the i of every transaction that touches a table, where that table is not in the map "
-                            "of its dst or any of those registers is outside the range. Ignore transactions whose fc touches no table."),
-        "unauthorized_write": ("Write function codes: 5, 6, 15, 16, 23. Write permission per server and client: "
+                            "table. It breaks this rule only if that table is not in the map of its own dst, or any of those "
+                            "registers is outside that range. Ignore transactions whose fc touches no table. List the i of those transactions."),
+        "unauthorized_write": ("Write function codes: 5, 6, 15, 16, 23. Write permission per server (dst) and client (src): "
                                + json.dumps({ip: {c: v["write"] for c, v in s["clients"].items()} for ip, s in servers.items()})
-                               + ". List the i of every transaction with a write function code whose client has write: false "
-                               "for its dst. Ignore clients that are not listed."),
+                               + ". A transaction breaks this rule only if its fc is a write function code and its src has "
+                               "write: false for its own dst. Ignore clients that are not listed. List the i of those transactions."),
     }
 
 
@@ -136,7 +151,8 @@ def split(model, dataset, case, stats, options):
     found = {}
     for rule, question in _questions(policy).items():
         message = chat(model, [{"role": "system", "content": "You check Modbus/TCP transactions against one rule of a security policy. "
-                                                            "Reply only with the JSON; an empty list if no transaction breaks the rule."},
+                                                            "Check each transaction on its own, against its own dst. Reply only "
+                                                            "with the JSON; an empty list if no transaction breaks the rule."},
                                {"role": "user", "content": question + "\n\nTransactions: " + json.dumps(transactions, separators=(",", ":"))}],
                        stats, options, schema=INDICES_SCHEMA)
         try:

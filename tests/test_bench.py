@@ -46,7 +46,7 @@ def fake_model(messages, tools, sloppy, json_mode, lazy=False):
         return {"role": "assistant", "content": json.dumps({"checks": checks})}
     if "against one rule" in messages[0]["content"]:  # split
         question, listed = messages[1]["content"].split("\n\nTransactions: ", 1)
-        rule = next(r for prefix, r in (("Allowed clients", "unknown_client"), ("Allowed function codes", "forbidden_function"),
+        rule = next(r for prefix, r in (("Allowed clients", "unknown_client"), ("Accepted function codes", "forbidden_function"),
                                         ("Register map", "illegal_address"), ("Write function codes", "unauthorized_write"))
                     if question.startswith(prefix))
         return {"role": "assistant", "content": json.dumps({"violations": [t["i"] for t in json.loads(listed) if rule in CHECK["fn"]([t])]})}
@@ -127,7 +127,7 @@ class FakeOllama(http.server.BaseHTTPRequestHandler):
         assert body["stream"] is False
         SAMPLING.append((body["options"]["temperature"], body["options"]["seed"]))
         SYSTEM_PROMPTS.append(body["messages"][0]["content"])
-        assert "examples" not in body["options"]  # een vlag voor de benchmark, niet voor Ollama
+        assert "examples" not in body["options"] and "lookup" not in body["options"]  # vlaggen voor de benchmark, niet voor Ollama
         message = fake_model(body["messages"], body.get("tools"), body["model"].startswith("sloppy"), body.get("format") == "json",
                              lazy=body["model"].startswith("lazy"))
         self._send({"message": message, "prompt_eval_count": 100, "eval_count": 20, "eval_duration": 2_000_000_000})
@@ -439,6 +439,7 @@ class Benchmark(unittest.TestCase):
     def test_checklist_and_split_on_compact_evidence(self):
         rows = self.rows("--models", "good:1b", "--variants", "checklist,split", "--dataset", self.grfics_file)
         self.assert_perfect(rows)
+        self.assert_perfect(self.rows("--models", "good:1b", "--variants", "checklist", "--lookup", "--dataset", self.grfics_file))
         split = [r for r in rows if r["variant"] == "split"]
         self.assertTrue(all(r["llm_calls"] == 4 for r in split))
         self.assertTrue(all(r["checklist_items"] == r["transactions_compact"] for r in rows if r["variant"] == "checklist"))

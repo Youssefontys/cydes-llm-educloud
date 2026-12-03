@@ -109,7 +109,7 @@ def _missing_evidence(stats):
 def chat(model, messages, stats, options, tools=None, json_mode=False, schema=None):
     """schema: een JSON-schema dat Ollama tijdens het genereren afdwingt (structured outputs); gaat voor json_mode."""
     # think hoort bij Ollama naast options, niet erin.
-    body = {"model": model, "messages": messages, "stream": False, "options": {k: v for k, v in options.items() if k not in ("think", "examples")}}
+    body = {"model": model, "messages": messages, "stream": False, "options": {k: v for k, v in options.items() if k not in ("think", "examples", "lookup")}}
     if "think" in options:
         body["think"] = options["think"]
     if tools:
