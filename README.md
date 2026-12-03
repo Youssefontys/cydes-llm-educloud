@@ -349,6 +349,91 @@ Terraform laat zien wat het weghaalt en vraagt om `yes`. Daarna bestaan de VM's 
 uitkomsten die alleen nog op de VM stonden. Haal dus eerst op wat je wilt houden. Dit kan niet ongedaan worden; opnieuw
 neerzetten kan wel, met `deploy`.
 
+### 11. Een eigen testcase of eigen data
+
+Er zijn drie manieren, van makkelijk naar meer werk.
+
+**a. Een nieuw scenario in GRFICS.** Elk scenario is een echt Modbus-verzoek vanuit een container van GRFICS. Ze staan in
+`bench/collect.py`: `SCENARIOS` (vast), `VARIED` en `VARIED2` (gevarieerd). Een regel is
+`(container, wat het doet, [stappen])`, met als stap de PDU in hex: function code, eerste register en aantal. Een
+voorbeeld, een leesverzoek met fc 3 op holding register 30 vanaf het engineering workstation, dat `illegal_address`
+breekt:
+
+```python
+("ews", "fc 3 holding register 30, buiten 10-13", ["03001e0001"]),
+```
+
+Containers: `kali`, `router` en `simulation` zijn onbekende clients; `ews` mag lezen en schrijven; `hmi` mag alleen
+lezen. Voor een schrijfactie die het proces niet verandert zijn er `readback:a` (fc 6), `readback16:a:n` (fc 16) en
+`readcoil:a` (fc 5). De test `test_every_varied_scenario_breaks_exactly_its_own_rule` controleert dat elk scenario
+precies de bedoelde regel breekt; draai de tests na een wijziging. Neem daarna op met `python scripts/deployment.py
+data` (stap 6) en kies de set waar je het scenario in zette.
+
+**b. Een eigen datasetbestand.** De benchmark leest elk JSON-bestand in deze vorm; zo gebruik je verkeer uit een ander
+netwerk, zolang het Modbus/TCP is en de regels dezelfde vier zijn:
+
+```json
+{
+  "kind": "grfics",
+  "source": {"kind": "eigen", "beschrijving": "waar het verkeer vandaan komt"},
+  "policy": {
+    "servers": {
+      "10.0.0.1": {
+        "role": "PLC",
+        "clients": {"10.0.0.9": {"role": "HMI", "write": false}},
+        "functions": [1, 3, 4],
+        "map": {"holding_registers": [0, 19], "input_registers": [100, 109]}
+      }
+    },
+    "rules": {"unknown_client": "...", "forbidden_function": "...", "illegal_address": "...", "unauthorized_write": "..."}
+  },
+  "cases": [
+    {"id": "eigen-001", "label": "valid", "transactions": [
+      {"i": 0, "t": 0.0, "src": "10.0.0.9", "dst": "10.0.0.1", "unit": 1, "fc": 3, "addr": 2, "count": 1, "values": null, "exception": null}
+    ]}
+  ]
+}
+```
+
+- `label` is `valid` of de naam van de ene regel die de case breekt.
+- `map` gebruikt de tabellen `coils`, `discrete_inputs`, `holding_registers` en `input_registers`, met inclusieve
+  bereiken. Welke function code bij welke tabel hoort, staat in `TABLES` in `bench/grfics.py`.
+- De tekst van `rules` mag je laten zoals in een van de datasets in `data/`.
+
+Controleer of elk label klopt met het beleid voordat je meet:
+
+```bash
+python -c "from bench import datasets; d = datasets.load('data/mijn-dataset.json'); bad = [c['id'] for c in d.cases if (d.check(c['transactions'])[:1] or ['valid'])[0] != c['label']]; print(bad or 'alle labels kloppen')"
+```
+
+Zet het bestand als `data/grfics-<naam>.json` in de repo; dan biedt `bench` het aan (stap 7). Met `bench.rules` kun je
+ook testen of het model jouw beleid foutloos omzet in regels.
+
+**c. Een eigen opname (pcap) omzetten.** `bench/build.py` maakt van een pcap met Modbus/TCP en een `marks.json` een
+dataset. `marks.json` zegt wanneer de basislijn eindigde en wanneer elk scenario liep, in dezelfde klok als de pcap:
+
+```json
+{"baseline_until": 1796278400.0,
+ "marks": [{"scenario": "mijn-scenario", "rule": "illegal_address", "start": 1796278466.0, "end": 1796278466.2}]}
+```
+
+```bash
+python -m bench.build data/raw/<naam> --out data/grfics-<naam>.json
+```
+
+Let op: `build.py` is geschreven voor GRFICS. Het neemt de vensters rond de PLC op 192.168.95.2 en zet het
+engineering workstation (192.168.95.5) erbij in het beleid. Voor een ander netwerk pas je `PLC`, `HMI`, `EWS` en
+`ROLES` aan in `bench/grfics.py`, en de regel in `derive_policy` die het engineering workstation toevoegt. Of je
+maakt een eigen datasetbestand (b) met een eigen script.
+
+**Op een eigen machine, zonder Educloud.** Alles behalve de opname in GRFICS werkt ook lokaal met Ollama:
+
+```bash
+ollama pull qwen3.5:4b-q4_K_M
+python -m bench.run --models qwen3.5:4b-q4_K_M --variants direct --think off --dataset data/mijn-dataset.json --out results/mijn-meting.jsonl
+python -m bench.report results/mijn-meting.jsonl
+```
+
 ### Als het misgaat
 
 | Melding | Oorzaak en oplossing |
