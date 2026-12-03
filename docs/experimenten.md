@@ -1168,3 +1168,8 @@ controle op een eerdere opname vangt de uitzondering. Het controleren zelf kan h
 in een checklist of in vragen per regel, en ook niet als de code het opzoeken doet: het model haalt servers en
 clients door elkaar en leest "mag niet schrijven" als "hoort er niet bij". De werkende verdeling is: het model
 begrijpt het beleid, de code controleert, en de code controleert ook het werk van het model.
+
+**Beperking**: de beleidstekst voor `rules` kwam uit een sjabloon (`rules.prose()`): volledig, per server even
+opgebouwd, zonder uitzonderingen of vage formuleringen. Dit laat zien dat het model zo'n tekst kan omzetten, niet dat
+het een echt, rommelig beleidsdocument even goed omzet. De controle op een eerdere, gelabelde opname vangt fouten in
+de regels wel, ongeacht de bron van de tekst.
