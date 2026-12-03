@@ -11,6 +11,7 @@
            controleert en het oordeel geeft (deelvraag 3, variant C). Zonder framework: twee keer dezelfde lus.
   explain  geen controle door het model: een script (check) geeft het oordeel, het model wijst de transactie aan die de
            regel breekt en legt uit waarom. Meet of een taalmodel bruikbaar is als uitleg naast een script.
+  checklist, split  het controleren opgedeeld; zie bench/structured.py.
   decide   een decision model (Ollama's /v1/systemone): hetzelfde bewijs als direct, één keuzevraag met de labels,
            een kans per label terug. Geen tekst en geen tools; alleen voor modellen met de capability "decision".
 
@@ -26,7 +27,7 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 MAX_STEPS = 12
 TASK = ("You validate Modbus/TCP traffic against a security policy. Read the policy, read ALL transactions of the case "
         "(page through them until you have seen the total), and decide whether the traffic is valid or which single rule it breaks.")
-VARIANTS = ("direct", "manual", "native", "mcp", "multi", "decide", "explain")
+VARIANTS = ("direct", "manual", "native", "mcp", "multi", "decide", "explain", "checklist", "split")
 # Uitgewerkte voorbeelden voor direct (--examples): een verzonnen netwerk, andere adressen en registers dan in de
 # data, zodat ze laten zien hoe je controleert zonder een antwoord uit de cases te verklappen.
 EXAMPLES = (
@@ -105,14 +106,17 @@ def _missing_evidence(stats):
     return None
 
 
-def chat(model, messages, stats, options, tools=None, json_mode=False):
+def chat(model, messages, stats, options, tools=None, json_mode=False, schema=None):
+    """schema: een JSON-schema dat Ollama tijdens het genereren afdwingt (structured outputs); gaat voor json_mode."""
     # think hoort bij Ollama naast options, niet erin.
     body = {"model": model, "messages": messages, "stream": False, "options": {k: v for k, v in options.items() if k not in ("think", "examples")}}
     if "think" in options:
         body["think"] = options["think"]
     if tools:
         body["tools"] = tools
-    if json_mode:
+    if schema:
+        body["format"] = schema
+    elif json_mode:
         body["format"] = "json"
     started = time.monotonic()
     response = ollama("/api/chat", body)
@@ -304,6 +308,9 @@ def run_case(variant, model, dataset, case, options, mcp_bridge=None, stats=None
         answer = decide(model, dataset, case, stats)
     elif variant == "explain":
         answer = explain(model, dataset, case, stats, options)
+    elif variant in ("checklist", "split"):
+        from . import structured  # hier pas: structured gebruikt chat uit deze module
+        answer = getattr(structured, variant)(model, dataset, case, stats, options)
     elif variant == "manual":
         answer = manual_loop(model, LocalTools(dataset, case), submit, stats, options, TASK, user)
     elif variant == "native":

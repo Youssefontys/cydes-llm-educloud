@@ -94,12 +94,12 @@ tests en om iets te proberen; die cases hebben ook `value_out_of_range` en `writ
 
 ## Dezelfde tools, vijf manieren
 
-Behalve bij `direct` ziet het model de transacties niet in de prompt. Het moet ze opvragen, tien per keer:
+Behalve bij `direct` ziet het model de transacties niet in de prompt. Het moet ze opvragen, dertig per keer:
 
 | Tool | Wat het geeft |
 |---|---|
 | `get_policy` | De regels, per server de clients met hun schrijfrecht, en de function codes |
-| `get_transactions(start)` | Tien transacties vanaf `start`, en het totaal |
+| `get_transactions(start)` | Dertig transacties vanaf `start`, en het totaal |
 | `get_register_map(server)` | De registermap van een server; wat een register betekent, staat er bewust niet in |
 | `submit_verdict(verdict, reason)` | Het oordeel; hiermee stopt de run |
 
@@ -142,56 +142,220 @@ De eerste regel van het bestand legt vast waarop gemeten is: CPU's, geheugen, de
 model de digest, de grootte en de kwantisatie, en de dataset met zijn vingerafdruk. Temperatuur 0 en een vaste seed;
 een run stopt na 12 stappen.
 
-## Zo draai je het
+## Zo gebruik je de repo, stap voor stap
 
-Je hebt Terraform, Python 3 en een SSH-sleutelpaar in je Educloud-account nodig, en de VPN van Fontys.
+Van niets tot een meting en weer terug. Elke stap zegt wat je doet, welke vragen het script stelt en welke keuzes je
+hebt. Enter kiest steeds wat tussen `[ ]` staat; de keuzes van de vorige keer worden voorgesteld.
 
-1. Kopieer `terraform/terraform.tfvars.example` naar `terraform/terraform.tfvars` en vul je sleutels van Educloud, de
-   zone, het template en de naam van je sleutelpaar in. Dat bestand komt niet in git.
-2. Zet de omgeving neer. Het script vraagt welke modellen, welke grootte, of GRFICSv3 erbij moet en wie bij SSH mag;
-   daarna laat Terraform zien wat het gaat doen en begint het pas als je `yes` typt.
-   ```bash
-   python scripts/deployment.py deploy
-   ```
-3. Alleen voor een nieuwe dataset: neem verkeer op in GRFICS en zet het om. Dat duurt een paar minuten. Met de dataset
-   die al in de repo staat, kun je deze stap overslaan.
-   ```bash
-   python scripts/deployment.py data
-   ```
-4. Draai de benchmark. Het script zet de gekozen dataset op de VM, start de benchmark, haalt de uitkomsten op naar
-   `results/` en toont de tabellen.
-   ```bash
-   python scripts/deployment.py bench
-   ```
-5. Breek alles weer af als je klaar bent.
-   ```bash
-   python scripts/deployment.py undo
-   ```
+### 0. Wat je nodig hebt
 
-Een ander model of een andere grootte: `deploy` opnieuw. Je keuzes staan in `terraform/deployment.auto.tfvars.json`, dus
-het script stelt de vorige voor en Terraform verandert alleen wat anders is.
+| Wat | Waarvoor | Controleren |
+|---|---|---|
+| Een Fontys-account met toegang tot Educloud | de VM's | inloggen op `https://educloud.fontysict.nl` |
+| De VPN van Fontys | Educloud en de VM's zijn alleen via de VPN bereikbaar | zonder VPN geeft `ssh` een time-out |
+| Git | de repo klonen | `git --version` |
+| Python 3.12 of nieuwer | de scripts; alleen de standaardbibliotheek | `python --version` |
+| Terraform | de VM's neerzetten en afbreken | `terraform -version` |
+| OpenSSH (`ssh`, `scp`, `ssh-keygen`) | inloggen op de VM's, bestanden kopiëren | zit in Windows 10/11, macOS en Linux |
 
-Zonder GPU duurt een run één tot zes minuten. Twintig cases in vijf varianten is per model dus enkele uren. Daarom
-schrijft de benchmark elke run meteen weg en slaat hij over wat al gedaan is: valt de verbinding weg, dan start je
-`bench` opnieuw met dezelfde naam en gaat hij verder.
+Het pakket `mcp` (in `requirements.txt`) is alleen nodig om de variant `mcp` lokaal te testen; op de VM installeert de
+uitrol het zelf.
 
-Op de VM zelf, of op een eigen machine met Ollama:
+### 1. De repo klonen
 
 ```bash
-python -m bench.run --models qwen2.5:3b --dataset data/grfics-2026-11-17.json
+git clone https://github.com/Youssefontys/cydes-llm-educloud.git
+cd cydes-llm-educloud
+python -m unittest discover -s tests
 ```
+
+De tests gebruiken een nagemaakte Ollama en hebben geen VM nodig. Ze horen allemaal te slagen (twee worden overgeslagen
+zonder het pakket `mcp`).
+
+### 2. Inloggen op Educloud en sleutels aanmaken
+
+1. Zet de VPN aan en log in op `https://educloud.fontysict.nl` met je Fontys-gegevens.
+2. **API-sleutels.** Educloud is CloudStack. Open je profiel (je naam rechtsboven) en kies *Generate keys*. Je krijgt
+   een *API key* en een *Secret key*. Bewaar ze; Terraform logt er namens jou mee in.
+3. **SSH-sleutelpaar.** Maak lokaal een sleutel als je er nog geen hebt:
+   ```bash
+   ssh-keygen -t ed25519
+   ```
+   Kopieer de inhoud van `~/.ssh/id_ed25519.pub`. In Educloud: *Compute* → *SSH key pairs* → *Create a SSH key pair*,
+   geef het een naam en plak de publieke sleutel erin. Die naam heb je zo nodig.
+
+De precieze menunamen kunnen per versie van Educloud iets verschillen.
+
+### 3. De sleutels invullen
+
+Kopieer het voorbeeld en vul het in. Dit bestand staat in `.gitignore` en komt nooit in git.
 
 ```bash
-python -m bench.report results/results.jsonl
+cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 ```
 
-Voor een korte proef: `--only grfics-001,grfics-012` draait alleen die cases, `--variants direct,native` alleen die
-varianten.
+| Veld | Wat je invult |
+|---|---|
+| `cloudstack_api_url` | laten staan: `https://educloud.fontysict.nl/client/api` |
+| `cloudstack_api_key`, `cloudstack_secret_key` | de sleutels uit stap 2 |
+| `zone`, `template` | laten staan, tenzij Educloud andere namen gebruikt |
+| `keypair` | de naam van je SSH-sleutelpaar in Educloud |
+| `ssh_private_key_path` | de private sleutel die erbij hoort, standaard `~/.ssh/id_ed25519` |
 
-Voor modellen die kunnen "denken" (zoals qwen3.5 en lfm2.5): `--think off` of `--think on` zet dat expliciet; zonder
-de optie wordt niets meegestuurd. De keuze staat in de metadata van het resultaatbestand. Vergelijk alleen metingen
-die op dezelfde VM-grootte zijn gedaan: bij temperatuur 0 kan alleen al een ander aantal CPU's de oordelen veranderen
-(zie [docs/experimenten.md](docs/experimenten.md)).
+### 4. De omgeving neerzetten (`deploy`)
+
+```bash
+python scripts/deployment.py deploy
+```
+
+Zonder `deploy` erachter vraagt het script eerst: *Wat wil je doen? deploy, data, bench of undo*.
+
+Het script controleert of Terraform, `ssh` en `scp` er zijn en of `terraform.tfvars` bestaat. Daarna vraagt het:
+
+| Vraag | Keuzes | Advies |
+|---|---|---|
+| Welke modellen moet Ollama ophalen? | een nummer uit de lijst (1 qwen2.5:3b, 2 qwen3:1.7b, 3 qwen3:4b, 4 llama3.2:3b, 5 llama3.2:1b, 6 qwen2.5:7b), of een eigen naam zoals Ollama hem kent; meerdere met komma's | voor de metingen in dit onderzoek: `qwen3.5:4b-q4_K_M,gemma4:e2b-it-qat`, en `qwen3.5:9b-q4_K_M` als je het grotere model wilt |
+| Welke grootte voor de VM met Ollama? | 1 Medium Instance, 2 Medium Instance+ (2 CPU's, 12 GB), 3 Large Instance (4 CPU's, 16 GB) | 3; de metingen in dit onderzoek zijn op de Large Instance gedaan. Let op: de quota geldt voor je hele account |
+| GRFICSv3 erbij? | y of n | y als je zelf verkeer wilt opnemen (stap 6); n als je alleen de datasets in de repo gebruikt. GRFICS is een tweede, grote VM |
+| Wie mag bij SSH? | een of meer IP-bereiken, zoals `203.0.113.7/32`; `0.0.0.0/0` is iedereen | het bereik van de VPN of je eigen adres; bij `0.0.0.0/0` houdt alleen je sleutel een ander buiten |
+
+Je keuzes komen in `terraform/deployment.auto.tfvars.json`. Daarna laat Terraform zien wat het gaat aanmaken en begint
+het pas als je `yes` typt. De eerste keer duurt het lang: de VM's worden gemaakt, Ollama wordt geïnstalleerd en de
+modellen worden gedownload. Aan het eind toont het script het adres van de VM.
+
+**Iets veranderen** (ander model, andere grootte, of een gewijzigde benchmark in `bench/`): draai `deploy` opnieuw.
+Terraform verandert alleen wat anders is en zet een gewijzigde benchmark opnieuw op de VM.
+
+### 5. Inloggen op de VM's en rondkijken
+
+Het adres van de VM's:
+
+```bash
+terraform -chdir=terraform output public_ip
+```
+
+De VM met Ollama en de benchmark (poort 22) en de GRFICS-VM (poort 2222, hetzelfde adres):
+
+```bash
+ssh -i ~/.ssh/id_ed25519 ubuntu@<adres>
+ssh -i ~/.ssh/id_ed25519 -p 2222 ubuntu@<adres>
+```
+
+Handig op de VM met Ollama:
+
+| Opdracht | Wat het laat zien |
+|---|---|
+| `ollama list` | welke modellen er staan |
+| `ls -lt /opt/cydes/results` | de uitkomsten, nieuwste bovenaan |
+| `pgrep -af bench.run` | of er een meting loopt |
+| `tail -f /opt/cydes/results/<naam>.log` | de voortgang van een meting die in de achtergrond loopt |
+| `cd /opt/cydes && venv/bin/python -m bench.report results/<naam>.jsonl` | de tabellen van een meting |
+
+Op de GRFICS-VM: `cd /opt/grfics && sudo docker compose ps` laat zien of de fabriek draait (PLC, HMI, EWS, Kali,
+router, simulatie).
+
+### 6. Een eigen dataset opnemen (`data`, optioneel)
+
+Alleen nodig als je nieuw verkeer wilt; de datasets van 17-11, 27-11 en 30-11 staan al in `data/`.
+
+```bash
+python scripts/deployment.py data
+```
+
+| Vraag | Keuzes | Betekenis |
+|---|---|---|
+| Welke verzoeken? | `vast`, `1` of `2` | vast: elk scenario steeds hetzelfde verzoek (zoals 17-11 en 27-11). 1 of 2: per herhaling een ander verzoek, uit meerdere containers (zoals 30-11) |
+| Het schrijfscenario erbij? | y of n | de HMI leest een register en schrijft dezelfde waarde terug: een schrijfactie, het proces blijft gelijk. Nodig voor `unauthorized_write` |
+| Hoe vaak elk scenario? | 1 tot 99 | elke herhaling is één overtreding per regel; 10 geeft 10 cases per regel |
+| Seconden basislijn | 10 tot 9999 | normaal verkeer; elke 8 seconden is één valid-case. 250 geeft er ongeveer 30 |
+| Naam van deze opname | letters, cijfers, `.`, `_`, `-` | wordt `data/grfics-<naam>.json` |
+
+Het script neemt op op de GRFICS-VM (ongeveer basislijn + 12 seconden per scenario), haalt de opname op naar
+`data/raw/<naam>/` (niet in git) en bouwt de dataset. Een venster dat niet precies de bedoelde regel breekt, valt weg
+en wordt gemeld.
+
+### 7. De benchmark draaien (`bench`)
+
+```bash
+python scripts/deployment.py bench
+```
+
+| Vraag | Keuzes | Advies |
+|---|---|---|
+| Welke dataset? | een van de `grfics-*.json` in `data/`, of `synthetic` (nagemaakt verkeer) | `grfics-2026-11-27.json` (60 cases) voor de hoofdmeting, `grfics-2026-11-30-varied.json` (70) voor gevarieerde verzoeken |
+| Welke modellen? | zoals ze op de VM staan, met komma's | `qwen3.5:4b-q4_K_M` |
+| Welke varianten? | standaard `direct,manual,native,mcp,multi`; ook `explain`, `checklist`, `split` (alleen GRFICS) en `decide` (alleen decision models) | `direct` is snel en was het best; met Qwen3.5 4B duurt een case via `direct` of `manual` 1 à 2 minuten, via `native`, `mcp` of `multi` 10 tot 30 minuten |
+| Hoeveel nagemaakte cases? | alleen bij `synthetic` | 30 |
+| Hoe vaak elke case? | 1 tot 9 | 1; meer heeft pas zin met een temperatuur boven 0 (zie hieronder) |
+| Naam van deze meting | letters, cijfers, `.`, `_`, `-` | dezelfde naam als een eerdere meting gaat daar verder |
+
+Het script zet de dataset op de VM, start de meting over SSH, haalt `results/<naam>.jsonl` op en toont de tabellen.
+Zonder GPU duurt een case met `direct` ongeveer anderhalve minuut. Laat het venster open. Valt de verbinding weg,
+start dan `bench` opnieuw met dezelfde naam: wat al gedaan is, wordt overgeslagen.
+
+### 8. Lange metingen in de achtergrond (op de VM)
+
+Voor metingen van uren is het handiger om ze op de VM zelf te starten, los van je verbinding:
+
+```bash
+ssh -i ~/.ssh/id_ed25519 ubuntu@<adres>
+cd /opt/cydes
+setsid nohup venv/bin/python -m bench.run --models qwen3.5:4b-q4_K_M --variants direct --think off \
+    --dataset data/grfics-2026-11-27.json --out results/mijn-meting.jsonl > results/mijn-meting.log 2>&1 < /dev/null &
+```
+
+Je kunt daarna uitloggen en de VPN uitzetten; de meting loopt door. Kijk later met `tail results/mijn-meting.log` en
+haal het resultaat op met `scp -i ~/.ssh/id_ed25519 ubuntu@<adres>:/opt/cydes/results/mijn-meting.jsonl results/`.
+De ketens die voor dit onderzoek liepen, staan in `scripts/keten*.sh`.
+
+Opties van `bench.run` die `bench` niet vraagt:
+
+| Optie | Wat het doet |
+|---|---|
+| `--only grfics-001,grfics-033` | alleen deze cases; voor een korte proef |
+| `--think off` / `--think on` | denken uit of aan bij modellen die dat kunnen (Qwen3.5); zonder de optie doet het model wat het standaard doet. In dit onderzoek: altijd `off` |
+| `--examples` | uitgewerkte voorbeelden per regel in de prompt van `direct` |
+| `--temperature 0.7 --repeats 3` | drie herhalingen met elk een eigen seed; meet hoe stabiel een variant is |
+| `--max-output-tokens 2048 --num-ctx 8192` | meer ruimte voor het antwoord; nodig voor `checklist` en voor denken |
+
+Het model het beleid laten omzetten in regels (één aanroep per beleid, geen cases):
+
+```bash
+venv/bin/python -m bench.rules --models qwen3.5:4b-q4_K_M --dataset data/grfics-2026-11-17.json \
+    data/grfics-2026-11-27.json --temperatures 0,0.7 --repeats 5 --out results/rules.jsonl
+```
+
+### 9. De uitkomsten bekijken
+
+```bash
+python -m bench.report results/<naam>.jsonl
+```
+
+Twee tabellen: kwaliteit (juist, precision, recall, F1, consistentie, geen oordeel) en kosten (aanroepen, tijd, tokens
+per seconde, CPU-tijd, geheugen). Elke regel van het JSONL-bestand is één run; de eerste regel zegt waarop gemeten is.
+Wat elke meting liet zien en waarom we hem deden, staat in [docs/experimenten.md](docs/experimenten.md). Vergelijk
+alleen metingen op dezelfde VM-grootte: bij temperatuur 0 kan al een ander aantal CPU's de oordelen veranderen.
+
+### 10. Alles weer weghalen (`undo`)
+
+```bash
+python scripts/deployment.py undo
+```
+
+Terraform laat zien wat het weghaalt en vraagt om `yes`. Daarna bestaan de VM's niet meer, met de modellen en alle
+uitkomsten die alleen nog op de VM stonden. Haal dus eerst op wat je wilt houden. Dit kan niet ongedaan worden; opnieuw
+neerzetten kan wel, met `deploy`.
+
+### Als het misgaat
+
+| Melding | Oorzaak en oplossing |
+|---|---|
+| `terraform init werkte niet` | de VPN staat uit, of de sleutels in `terraform.tfvars` kloppen niet |
+| `ssh: connect to host ... Connection timed out` | de VPN staat uit, of je adres valt buiten het SSH-bereik uit stap 4 |
+| `Connection reset by peer` tijdens een meting | de verbinding viel weg; de meting op de VM stopt alleen als je hem niet in de achtergrond startte. `bench` opnieuw met dezelfde naam gaat verder |
+| `Ollama is weg ... wachten` | Ollama herstartte, vaak door geheugengebrek; de benchmark wacht en gaat verder. Gebeurt het vaak: een kleiner model of een grotere VM |
+| `Niet in Ollama: ...` | het model staat niet op de VM; voeg het toe bij `deploy`, of `ollama pull <model>` op de VM |
+| Een run loopt na 900 seconden af zonder antwoord | het model schrijft te lang; zet denken uit (`--think off`) of kies een kleiner model |
 
 ## Wat erin zit
 

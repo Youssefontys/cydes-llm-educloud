@@ -14,7 +14,7 @@ from deployment import MODEL_NAME, REPO, ask, check_tools, output, ssh_options, 
 
 sys.path.insert(0, str(REPO))
 from bench import report  # noqa: E402  (alleen de standaardbibliotheek)
-from bench.runners import VARIANTS  # noqa: E402
+from bench.runners import GENERATIVE, VARIANTS  # noqa: E402
 
 VARIANT = "|".join(VARIANTS)
 
@@ -29,7 +29,8 @@ def run():
     found = sorted((REPO / "data").glob("grfics-*.json"))
     dataset = found[-1].name if found else "synthetic"
     models = output("ollama_models")
-    variants, cases, repeats = ",".join(VARIANTS), "30", "1"
+    # Standaard de vijf voor taalmodellen; decide, explain, checklist en split kies je zelf (zie de README).
+    variants, cases, repeats = ",".join(GENERATIVE), "30", "1"
     name = datetime.date.today().isoformat()
     if deployment.INTERACTIVE:
         if found:

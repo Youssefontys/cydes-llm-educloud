@@ -34,6 +34,22 @@ def fake_model(messages, tools, sloppy, json_mode, lazy=False):
         if native:
             return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "submit_verdict", "arguments": arguments}}]}
         return {"role": "assistant", "content": json.dumps({"tool": "submit_verdict", "arguments": arguments})}
+    if "Fill in one check per transaction" in messages[0]["content"]:  # checklist
+        evidence = json.loads(messages[1]["content"].split("\n\n", 1)[1])
+        checks = []
+        for t in evidence["transactions"]:
+            broken = CHECK["fn"]([t])
+            checks.append({"i": t["i"], "client_listed": "unknown_client" not in broken, "fc": t["fc"],
+                           "fc_allowed": "forbidden_function" not in broken, "table": "holding_registers", "first": 0, "last": 0,
+                           "map_first": 0, "map_last": 0, "inside_map": "illegal_address" not in broken,
+                           "is_write": "unauthorized_write" in broken, "client_may_write": "unauthorized_write" not in broken})
+        return {"role": "assistant", "content": json.dumps({"checks": checks})}
+    if "against one rule" in messages[0]["content"]:  # split
+        question, listed = messages[1]["content"].split("\n\nTransactions: ", 1)
+        rule = next(r for prefix, r in (("Allowed clients", "unknown_client"), ("Allowed function codes", "forbidden_function"),
+                                        ("Register map", "illegal_address"), ("Write function codes", "unauthorized_write"))
+                    if question.startswith(prefix))
+        return {"role": "assistant", "content": json.dumps({"violations": [t["i"] for t in json.loads(listed) if rule in CHECK["fn"]([t])]})}
     if json_mode and "explain the result" in messages[0]["content"]:  # explain: wijs een overtredende transactie aan
         verdict = messages[1]["content"].split("Verdict of the check: ", 1)[1].split(".", 1)[0]
         evidence = json.loads(messages[1]["content"].split("\n\n", 1)[1])
@@ -209,12 +225,20 @@ class Grfics(unittest.TestCase):
         de bedoelde regel; het lezende deel van een readback breekt niets. Anders valt het venster weg bij build."""
         from bench import collect
         policy = json.loads((pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-27.json").read_text(encoding="utf-8"))["policy"]
-        for rule, variants in collect.VARIED.items():
+        for rule, variants in [item for varied in collect.VARIED_SETS.values() for item in varied.items()]:
             self.assertGreaterEqual(len(variants), 4, rule)
             for service, what, steps in variants:
                 src = collect.ADDRESSES[service]
                 for step in steps:
-                    if step.startswith("readback:"):
+                    if step.startswith(("readback16:", "readcoil:")):
+                        parts = step.split(":")
+                        addr, n = int(parts[1]), int(parts[2]) if len(parts) > 2 else 1
+                        read_fc, write_fc = (3, 16) if parts[0] == "readback16" else (1, 5)
+                        read = {"src": src, "dst": grfics.PLC, "fc": read_fc, "addr": addr, "count": n}
+                        write = {"src": src, "dst": grfics.PLC, "fc": write_fc, "addr": addr, "count": n}
+                        self.assertEqual(grfics.check(policy, [read]), [], what)
+                        self.assertEqual(grfics.check(policy, [write]), [rule], what)
+                    elif step.startswith("readback:"):
                         addr = int(step.split(":")[1])
                         read = {"src": src, "dst": grfics.PLC, "fc": 3, "addr": addr, "count": 1}
                         write = {"src": src, "dst": grfics.PLC, "fc": 6, "addr": addr, "count": 1}
@@ -224,6 +248,29 @@ class Grfics(unittest.TestCase):
                         fc, addr, count, _ = pcap._request(bytes.fromhex(step))
                         t = {"src": src, "dst": grfics.PLC, "fc": fc, "addr": addr, "count": count}
                         self.assertEqual(grfics.check(policy, [t]), [rule], what)
+
+    def test_the_second_varied_set_repeats_no_earlier_request(self):
+        """VARIED2 is de toets na bijstellen op VARIED; dan mag geen verzoek (container en stap) al eerder voorkomen."""
+        from bench import collect
+        earlier = {(service, step) for varied in (collect.VARIED,) for variants in varied.values() for service, _, steps in variants for step in steps}
+        earlier |= {(service, step) for service, _, steps in collect.SCENARIOS.values() for step in steps}
+        later = {(service, step) for variants in collect.VARIED2.values() for service, _, steps in variants for step in steps}
+        self.assertEqual(earlier & later, set())
+
+    def test_rules_written_correctly_give_every_case_right(self):
+        from bench import rules
+        data = json.loads((pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-27.json").read_text(encoding="utf-8"))
+        policy = data["policy"]
+        text = rules.prose(policy)
+        self.assertNotIn("{", text)  # tekst, geen JSON
+        reply = {"servers": [{"ip": ip, "clients": [{"ip": c, "write": v["write"]} for c, v in s["clients"].items()],
+                              "function_codes": s["functions"], "map": [{"table": t, "first": r[0], "last": r[1]} for t, r in s["map"].items()]}
+                             for ip, s in policy["servers"].items()]}
+        written = rules.to_policy(reply)
+        self.assertEqual(rules.differences(policy, written), [])
+        self.assertTrue(all((grfics.check(written, c["transactions"])[:1] or ["valid"])[0] == c["label"] for c in data["cases"]))
+        reply["servers"][0]["function_codes"] = [4]
+        self.assertEqual(len(rules.differences(policy, rules.to_policy(reply))), 1)
 
     def test_pcap_gives_the_requests_with_their_exceptions(self):
         raw, _ = grfics_traffic(seconds=2)
@@ -388,6 +435,18 @@ class Benchmark(unittest.TestCase):
         SYSTEM_PROMPTS.clear()
         self.assert_perfect(self.rows("--models", "good:1b", "--variants", "direct", "--cases", "3", "--examples"))
         self.assertTrue(SYSTEM_PROMPTS and all("Worked examples" in p for p in SYSTEM_PROMPTS))
+
+    def test_checklist_and_split_on_compact_evidence(self):
+        rows = self.rows("--models", "good:1b", "--variants", "checklist,split", "--dataset", self.grfics_file)
+        self.assert_perfect(rows)
+        split = [r for r in rows if r["variant"] == "split"]
+        self.assertTrue(all(r["llm_calls"] == 4 for r in split))
+        self.assertTrue(all(r["checklist_items"] == r["transactions_compact"] for r in rows if r["variant"] == "checklist"))
+        case = datasets.load(self.grfics_file, 0, 1).cases[0]
+        from bench import structured
+        merged = structured.compact(case)
+        self.assertEqual(sum(t["n"] for t in merged), len(case["transactions"]))
+        self.assertEqual(len({(t["src"], t["dst"], t["fc"], t["addr"], t["count"]) for t in merged}), len(merged))
 
     def test_explain_checks_the_cited_transaction(self):
         rows = self.rows("--models", "good:1b", "--variants", "explain", "--dataset", self.grfics_file)
