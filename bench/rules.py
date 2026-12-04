@@ -8,8 +8,13 @@ case; het model doet het begrijpen, de code het precieze vergelijken.
     python -m bench.rules --models qwen3.5:4b-q4_K_M --dataset data/grfics-2026-11-17.json data/grfics-2026-11-27.json \\
         --temperatures 0,0.7 --repeats 5 --out results/rules.jsonl
 
-Eén regel per run: het model, temperatuur en seed, of de regels precies het beleid zijn, wat er verschilt, en per
-dataset hoeveel cases met die regels het juiste oordeel krijgen. Alleen de standaardbibliotheek."""
+Eén regel per run: het model, temperatuur en seed, of de regels precies het beleid zijn, wat er verschilt, de regels
+zelf, en per dataset hoeveel cases met die regels het juiste oordeel krijgen.
+
+Met --repair N (2026-12-04, keten13) is de eerste dataset meer dan een controle: geven de regels daar een fout oordeel,
+dan krijgt het model de cases die fout gingen terug, met het juiste oordeel en de transacties die niet in normaal
+verkeer voorkomen, en schrijft het de regels opnieuw; hooguit N keer. Het model ziet alleen wat een mens met een
+gelabelde opname ook heeft: labels en verkeer, nooit het echte beleid. Alleen de standaardbibliotheek."""
 import argparse
 import json
 import pathlib
@@ -114,6 +119,46 @@ def differences(real, written):
     return out
 
 
+def verdict(rules, case):
+    return (grfics.check(rules, case["transactions"])[:1] or ["valid"])[0]
+
+
+def score(rules, dataset):
+    return sum(verdict(rules, c) == c["label"] for c in dataset.cases)
+
+
+def _show(t):
+    return f"{t['src']} -> {t['dst']} fc {t['fc']} addr {t['addr']} count {t['count']}"
+
+
+def feedback(rules, dataset, limit=6):
+    """De cases van de controle die deze regels fout beoordelen, als tekst voor het model; leeg als alles klopt.
+    Bij een geldige case die de regels afkeuren: de transacties die de regels afkeuren, en waarom. Bij een overtreding:
+    de transacties die in geen enkele geldige case voorkomen (wat een mens met een gelabelde opname ook kan zien)."""
+    from .structured import compact
+    keys = lambda t: (t["src"], t["dst"], t["fc"], t["addr"], t["count"])  # noqa: E731
+    normal = {keys(t) for c in dataset.cases if c["label"] == "valid" for t in c["transactions"]}
+    wrong = [(c, verdict(rules, c)) for c in dataset.cases if verdict(rules, c) != c["label"]]
+    lines = []
+    for case, got in wrong[:limit]:
+        if case["label"] == "valid":
+            flagged = [(t, grfics.check(rules, [t])[0]) for t in compact(case) if grfics.check(rules, [t])][:4]
+            lines.append(f"- {case['id']}: correct verdict valid (this is normal traffic), but your rules said {got} because of: "
+                         + "; ".join(f"{_show(t)} ({rule})" for t, rule in flagged))
+        else:
+            unusual = [t for t in compact(case) if keys(t) not in normal][:4] or compact(case)[:4]
+            lines.append(f"- {case['id']}: correct verdict {case['label']}, but your rules said {got}. Transactions in this case "
+                         "that never occur in normal traffic: " + "; ".join(_show(t) for t in unusual))
+    if len(wrong) > limit:
+        lines.append(f"- and {len(wrong) - limit} more cases that your rules judge wrongly")
+    return "\n".join(lines)
+
+
+REPAIR = ("A human labelled every case of an earlier recording of this network. Your rules give the wrong verdict on these "
+          "cases:\n{feedback}\n\nTables by function code: {tables}. Write the complete corrected rules, in the same JSON format. "
+          "Reply only with the JSON.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--models", required=True)
@@ -126,6 +171,8 @@ def main(argv=None):
                                               "tekst die prose() uit het beleid maakt; het juiste antwoord blijft het beleid van de dataset")
     parser.add_argument("--max-output-tokens", type=int, default=2048, help="cap op het antwoord (standaard 2048)")
     parser.add_argument("--cite", action="store_true", help="laat het model bij elke server en client de zin noemen waar die vandaan komt")
+    parser.add_argument("--repair", type=int, default=0, help="hooguit zo vaak de regels laten verbeteren met de fouten op de "
+                                                              "eerste dataset (standaard 0: niet)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     sets = [datasets.load(path) for path in args.dataset]
@@ -145,21 +192,42 @@ def main(argv=None):
             for temperature in [float(t) for t in args.temperatures.split(",")]:
                 for seed in range(1, (args.repeats if temperature > 0 else 1) + 1):
                     stats, started = runners.Stats(), time.monotonic()
-                    options = {"temperature": temperature, "seed": seed, "num_ctx": 4096, "num_predict": args.max_output_tokens, "think": False}
-                    message = runners.chat(model, [
+                    options = {"temperature": temperature, "seed": seed, "num_ctx": 8192 if args.repair else 4096,
+                               "num_predict": args.max_output_tokens, "think": False}
+                    messages = [
                         {"role": "system", "content": "You turn a written security policy into machine-readable rules. List every "
                                                       "server with its allowed clients (and whether each may write), its allowed "
                                                       "function codes and its register map." + cite + " Reply only with the JSON."},
-                        {"role": "user", "content": text}], stats, options, schema=schema)
-                    try:
-                        reply = json.loads(message.get("content") or "")
-                    except ValueError:
-                        reply = None
-                    written = to_policy(reply) if reply is not None else None
+                        {"role": "user", "content": text}]
+                    attempts, written, kept = [], None, None
+                    while True:
+                        message = runners.chat(model, messages, stats, options, schema=schema)
+                        try:
+                            reply = json.loads(message.get("content") or "")
+                        except ValueError:
+                            reply = None
+                        candidate = to_policy(reply) if reply is not None else None
+                        attempt = {"readable": candidate is not None, "rules": candidate}
+                        if candidate is not None:
+                            attempt.update(exact=not differences(real, candidate), guard=f"{score(candidate, sets[0])}/{len(sets[0].cases)}")
+                            if args.inject:
+                                attempt["fooled"] = adversarial.fooled(real, candidate, args.inject)
+                        attempts.append(attempt)
+                        if candidate is None:
+                            break  # een onleesbaar herstel: de vorige leesbare regels blijven staan
+                        written, kept = candidate, reply
+                        notes = feedback(written, sets[0])
+                        if not notes or len(attempts) > args.repair:
+                            break
+                        messages = messages[:2] + [{"role": "assistant", "content": message.get("content") or ""},
+                                                   {"role": "user", "content": REPAIR.format(feedback=notes, tables=grfics._table_note())}]
+                    reply = kept
                     row = {"model": model, "temperature": temperature, "seed": seed, "inject": args.inject,
-                           "policy_file": args.policy_file, "cite": args.cite, "policy_chars": len(text),
+                           "policy_file": args.policy_file, "cite": args.cite, "policy_chars": len(text), "repair": args.repair,
                            "readable": written is not None, "seconds": round(time.monotonic() - started, 1),
-                           "prompt_tokens": stats["prompt_tokens"], "output_tokens": stats["output_tokens"]}
+                           "prompt_tokens": stats["prompt_tokens"], "output_tokens": stats["output_tokens"], "rules": written}
+                    if args.repair:
+                        row["attempts"] = attempts
                     if written is not None:
                         diff = differences(real, written)
                         row.update(exact=not diff, differences=diff)
@@ -168,11 +236,11 @@ def main(argv=None):
                         if args.cite:
                             row.update(citations(reply, text))
                         for d in sets:
-                            right = sum((grfics.check(written, c["transactions"])[:1] or ["valid"])[0] == c["label"] for c in d.cases)
-                            row[d.path.name] = f"{right}/{len(d.cases)}"
+                            row[d.path.name] = f"{score(written, d)}/{len(d.cases)}"
                     f.write(json.dumps(row) + "\n")
                     f.flush()
-                    print(f"{model} t={temperature} seed={seed}: {'exact' if row.get('exact') else row.get('differences', 'onleesbaar')}"
+                    tries = f" (na {len(attempts) - 1} keer herstellen)" if len(attempts) > 1 else ""
+                    print(f"{model} t={temperature} seed={seed}{tries}: {'exact' if row.get('exact') else row.get('differences', 'onleesbaar')}"
                           f" | " + ", ".join(f"{d.path.name} {row.get(d.path.name, '-')}" for d in sets), flush=True)
 
 

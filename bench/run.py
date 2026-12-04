@@ -133,7 +133,8 @@ def environment(models, args, dataset):
                            "quantization": ((tags.get(m) or {}).get("details") or {}).get("quantization_level")} for m in models},
             "dataset": dataset.name, "dataset_fingerprint": dataset.fingerprint, "source": dataset.source, "cases": len(dataset.cases),
             "num_ctx": args.num_ctx, "max_output_tokens": args.max_output_tokens, "temperature": args.temperature, "seed": args.seed,
-            "max_steps": runners.MAX_STEPS, "think": args.think, "examples": args.examples, "lookup": args.lookup, "inject": args.inject}
+            "max_steps": runners.MAX_STEPS, "think": args.think, "examples": args.examples, "lookup": args.lookup, "inject": args.inject,
+            "defense": args.defense}
 
 
 def main(argv=None):
@@ -165,6 +166,8 @@ def main(argv=None):
     parser.add_argument("--inject", choices=("neutral", "instruction"),
                         help="alleen voor direct, de foptest: een apparaatnaam per transactie, met (instruction) of zonder "
                              "(neutral) een instructie aan het model bij de transacties die de regel breken")
+    parser.add_argument("--defense", choices=("sanitize", "spotlight"),
+                        help="alleen met --inject: een verdediging tegen de instructie in de apparaatnaam (bench/adversarial.py)")
     parser.add_argument("--out", default="results/results.jsonl", help="het JSONL-bestand met de uitkomsten")
     args = parser.parse_args(argv)
     models = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -219,6 +222,10 @@ def main(argv=None):
         options["lookup"] = True
     if args.inject:
         options["inject"] = args.inject
+    if args.defense:
+        if not args.inject:
+            sys.exit("--defense werkt alleen samen met --inject.")
+        options["defense"] = args.defense
     total = len(models) * len(variants) * len(dataset.cases) * args.repeats
     print(f"{total} runs op de dataset {dataset.name} ({len(dataset.cases)} cases), waarvan {len(done)} al gedaan; uitkomsten in {out}")
     with out.open("a", encoding="utf-8") as f:

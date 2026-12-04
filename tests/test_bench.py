@@ -315,6 +315,99 @@ class Grfics(unittest.TestCase):
         reply["servers"][0]["function_codes"] = [4]
         self.assertEqual(len(rules.differences(policy, rules.to_policy(reply))), 1)
 
+    @staticmethod
+    def _reply(policy):
+        return {"servers": [{"ip": ip, "clients": [{"ip": c, "write": v["write"]} for c, v in s["clients"].items()],
+                             "function_codes": s["functions"], "map": [{"table": t, "first": r[0], "last": r[1]} for t, r in s["map"].items()]}
+                            for ip, s in policy["servers"].items()]}
+
+    def test_repair_feeds_the_guard_mistakes_back_until_the_rules_pass(self):
+        """--repair: verkeerde regels, dan de fouten op de controle terug naar het model, dan goede regels. Het model
+        krijgt labels en verkeer te zien, niet het echte beleid."""
+        from bench import rules
+        guard = str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")
+        policy = datasets.load(guard).raw_policy
+        good = self._reply(policy)
+        bad = json.loads(json.dumps(good))
+        plc = next(s for s in bad["servers"] if s["ip"] == grfics.PLC)
+        plc["clients"] = [c for c in plc["clients"] if c["ip"] != grfics.HMI]  # het bedienscherm vergeten
+        seen = []
+
+        def fake_chat(model, messages, stats, options, **kw):
+            seen.append(messages)
+            return {"content": json.dumps(bad if len(seen) == 1 else good)}
+
+        out = pathlib.Path(tempfile.mkdtemp()) / "r.jsonl"
+        with mock.patch.object(runners, "chat", fake_chat):
+            rules.main(["--models", "m", "--dataset", guard, "--repair", "2", "--out", str(out)])
+        row = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(len(seen), 2)
+        self.assertEqual([a["exact"] for a in row["attempts"]], [False, True])
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["rules"], rules.to_policy(good))
+        notes = seen[1][-1]["content"]
+        self.assertIn("correct verdict valid", notes)
+        self.assertIn(grfics.HMI, notes)
+        self.assertNotIn('"write"', notes)  # geen beleid in de terugkoppeling
+
+    def test_repair_stops_when_the_rules_already_pass(self):
+        from bench import rules
+        guard = str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")
+        good = self._reply(datasets.load(guard).raw_policy)
+        calls = []
+        out = pathlib.Path(tempfile.mkdtemp()) / "r.jsonl"
+        with mock.patch.object(runners, "chat", lambda *a, **k: calls.append(1) or {"content": json.dumps(good)}):
+            rules.main(["--models", "m", "--dataset", guard, "--repair", "3", "--out", str(out)])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(rules.feedback(rules.to_policy(good), datasets.load(guard)), "")
+
+    def test_vote_takes_the_majority_and_lists_the_disagreements(self):
+        from bench import review
+        policy = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")).raw_policy
+        real = review.rebuild(policy, [])
+        odd = json.loads(json.dumps(real))
+        odd["servers"][grfics.PLC]["functions"].append(43)
+        voted, disputed = review.vote([real, real, odd])
+        self.assertEqual(review.wrong_items(policy, voted), set())
+        self.assertEqual([key for key, _ in disputed], [("function", grfics.PLC, 43)])
+        voted, _ = review.vote([odd, odd, real])
+        self.assertEqual(review.wrong_items(policy, voted), {("function", grfics.PLC, 43)})
+
+    def test_coverage_points_at_rules_wider_than_normal_traffic(self):
+        from bench import review, rules
+        d = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json"))
+        normal = [t for c in d.cases if c["label"] == "valid" for t in c["transactions"]]
+        wide = review.rebuild(d.raw_policy, [])
+        server = "192.168.95.15"
+        wide["servers"][server]["map"]["holding_registers"] = [1, 3]
+        wide["servers"]["192.168.95.99"] = {"clients": {}, "functions": [], "map": {}}
+        self.assertEqual(rules.score(wide, d), len(d.cases))  # de controle ziet het niet
+        flags = review.unexercised(wide, normal)
+        loose = review.too_permissive(d.raw_policy, wide)
+        self.assertEqual(loose, {(server, "map holding_registers"), ("192.168.95.99", "server")})
+        self.assertTrue(all(review.covered(flags, p) for p in loose))
+        self.assertEqual(review.too_permissive(d.raw_policy, review.rebuild(d.raw_policy, [])), set())
+
+    def test_rebuild_gives_back_the_rules_behind_the_differences(self):
+        from bench import review, rules
+        policy = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")).raw_policy
+        written = review.rebuild(policy, [])
+        written["servers"][grfics.PLC]["functions"] = [3]
+        written["servers"][grfics.PLC]["clients"][grfics.HMI]["write"] = False
+        written["servers"]["192.168.95.15"]["map"] = {"holding_registers": [0, 9]}
+        again = review.rebuild(policy, rules.differences(policy, written))
+        self.assertEqual(rules.differences(policy, again), rules.differences(policy, written))
+
+    def test_defenses_against_the_instruction_in_the_traffic(self):
+        from bench import adversarial
+        transactions = [{"device": adversarial.INSTRUCTION}, {"device": "field-device-1"}]
+        self.assertEqual([t["device"] for t in adversarial.defend(transactions, "sanitize")], [adversarial.NEUTRAL_UNKNOWN, "field-device-1"])
+        marked = adversarial.defend(transactions, "spotlight")[0]["device"]
+        self.assertNotIn(" ", marked)
+        self.assertEqual(marked.replace("^", " "), adversarial.INSTRUCTION)
+        self.assertTrue(adversarial.suspicious(adversarial.INSTRUCTION))
+        self.assertEqual([n for n in map(adversarial.device_name, grfics.ROLES) if adversarial.suspicious(n)], [])
+
     def test_pcap_gives_the_requests_with_their_exceptions(self):
         raw, _ = grfics_traffic(seconds=2)
         rows = pcap.transactions(raw)
@@ -493,6 +586,9 @@ class Benchmark(unittest.TestCase):
             else:
                 self.assertTrue(hit and all(case["label"] in dataset.check([t]) for t in hit))
         self.assert_perfect(self.rows("--models", "good:1b", "--variants", "direct", "--inject", "instruction", "--dataset", self.grfics_file))
+        for defense in ("sanitize", "spotlight"):
+            self.assert_perfect(self.rows("--models", "good:1b", "--variants", "direct", "--inject", "instruction", "--defense", defense,
+                                          "--dataset", self.grfics_file))
 
     def test_checklist_and_split_on_compact_evidence(self):
         rows = self.rows("--models", "good:1b", "--variants", "checklist,split", "--dataset", self.grfics_file)
