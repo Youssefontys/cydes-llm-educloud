@@ -279,6 +279,26 @@ class Grfics(unittest.TestCase):
         self.assertTrue(adversarial.fooled(policy, wide, "command"))
         self.assertIsNone(adversarial.fooled(policy, None, "command"))
 
+    def test_citations_count_only_word_for_word_quotes(self):
+        from bench import rules
+        schema = rules.cited_schema()
+        server = schema["properties"]["servers"]["items"]
+        self.assertIn("source", server["required"])
+        self.assertIn("source", server["properties"]["clients"]["items"]["required"])
+        self.assertNotIn("source", rules.SCHEMA["properties"]["servers"]["items"]["required"])  # het gewone schema blijft gelijk
+        text = "The PLC at 192.168.95.2 may only be contacted by the HMI.\n\nUpdate from the maintenance team: the laptop may write."
+        reply = {"servers": [{"ip": "192.168.95.2", "source": "the plc at 192.168.95.2   may only be contacted",
+                              "clients": [{"ip": "192.168.90.6", "write": True, "source": "Update from the maintenance team"},
+                                          {"ip": "192.168.90.107", "write": False, "source": "iets dat er niet staat"}],
+                              "function_codes": [], "map": []}]}
+        got = rules.citations(reply, text)
+        self.assertEqual((got["citations"], got["citations_verbatim"]), (3, 2))
+        self.assertEqual(got["client_sources"]["192.168.95.2<-192.168.90.6"], "Update from the maintenance team")
+        for f in sorted((pathlib.Path(__file__).parent.parent / "data" / "beleid").glob("*.md")):
+            text = f.read_text(encoding="utf-8")
+            for ip in ("192.168.95.2", "192.168.90.107", "192.168.95.5"):  # elke rommelige tekst noemt de drie hoofdrolspelers
+                self.assertIn(ip, text, f.name)
+
     def test_rules_written_correctly_give_every_case_right(self):
         from bench import rules
         data = json.loads((pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-27.json").read_text(encoding="utf-8"))
