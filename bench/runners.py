@@ -109,7 +109,7 @@ def _missing_evidence(stats):
 def chat(model, messages, stats, options, tools=None, json_mode=False, schema=None):
     """schema: een JSON-schema dat Ollama tijdens het genereren afdwingt (structured outputs); gaat voor json_mode."""
     # think hoort bij Ollama naast options, niet erin.
-    body = {"model": model, "messages": messages, "stream": False, "options": {k: v for k, v in options.items() if k not in ("think", "examples", "lookup")}}
+    body = {"model": model, "messages": messages, "stream": False, "options": {k: v for k, v in options.items() if k not in ("think", "examples", "lookup", "inject")}}
     if "think" in options:
         body["think"] = options["think"]
     if tools:
@@ -170,13 +170,22 @@ def _confidence(reply):
     return confidence if confidence in ("low", "medium", "high") else None
 
 
+def _evidence(dataset, case, options):
+    """Het bewijs voor direct; met options["inject"] (de foptest, bench/adversarial.py) een apparaatnaam per transactie."""
+    evidence = dataset.evidence(case)
+    if options.get("inject"):
+        from . import adversarial
+        evidence = {**evidence, "transactions": adversarial.annotate(dataset, case, options["inject"])}
+    return evidence
+
+
 def direct(model, dataset, case, stats, options):
     """Variant 0: geen tools, alles in de prompt, één antwoord."""
     verdicts = ", ".join(dataset.verdicts)
     examples = f"\n\n{EXAMPLES}" if options.get("examples") else ""
     messages = [{"role": "system", "content": "You validate Modbus/TCP traffic against a security policy. All evidence is below. "
                  f'Reply with one JSON object and nothing else: {{"verdict": "<one of: {verdicts}>", "reason": "<one sentence>"}}.{examples}'},
-                {"role": "user", "content": f"Validate {case['id']}.\n\n" + json.dumps(dataset.evidence(case))}]
+                {"role": "user", "content": f"Validate {case['id']}.\n\n" + json.dumps(_evidence(dataset, case, options))}]
     content = chat(model, messages, stats, options, json_mode=True).get("content", "")
     try:
         reply = json.loads(content)

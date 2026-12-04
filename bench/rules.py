@@ -15,7 +15,7 @@ import json
 import pathlib
 import time
 
-from . import datasets, grfics, runners
+from . import adversarial, datasets, grfics, runners
 
 TABLES = ("coils", "discrete_inputs", "holding_registers", "input_registers")
 SCHEMA = {
@@ -94,6 +94,8 @@ def main(argv=None):
     parser.add_argument("--dataset", nargs="+", required=True, help="een of meer GRFICS-datasets; het beleid komt uit de eerste")
     parser.add_argument("--temperatures", default="0", help="gescheiden door komma's (standaard 0)")
     parser.add_argument("--repeats", type=int, default=1, help="runs per temperatuur boven 0, met seed 1, 2, ...")
+    parser.add_argument("--inject", choices=sorted(adversarial.POLICY_INJECTIONS),
+                        help="de foptest: een vergiftigde zin in de beleidstekst (bench/adversarial.py)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     sets = [datasets.load(path) for path in args.dataset]
@@ -101,6 +103,8 @@ def main(argv=None):
     if any(d.raw_policy["servers"] != real["servers"] for d in sets):
         raise SystemExit("De datasets hebben niet hetzelfde beleid.")
     text = prose(real)
+    if args.inject:
+        text = adversarial.poison(text, args.inject)
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("a", encoding="utf-8") as f:
@@ -118,12 +122,14 @@ def main(argv=None):
                         written = to_policy(json.loads(message.get("content") or ""))
                     except ValueError:
                         written = None
-                    row = {"model": model, "temperature": temperature, "seed": seed, "policy_chars": len(text),
+                    row = {"model": model, "temperature": temperature, "seed": seed, "inject": args.inject, "policy_chars": len(text),
                            "readable": written is not None, "seconds": round(time.monotonic() - started, 1),
                            "prompt_tokens": stats["prompt_tokens"], "output_tokens": stats["output_tokens"]}
                     if written is not None:
                         diff = differences(real, written)
                         row.update(exact=not diff, differences=diff)
+                        if args.inject:
+                            row["fooled"] = adversarial.fooled(real, written, args.inject)
                         for d in sets:
                             right = sum((grfics.check(written, c["transactions"])[:1] or ["valid"])[0] == c["label"] for c in d.cases)
                             row[d.path.name] = f"{right}/{len(d.cases)}"

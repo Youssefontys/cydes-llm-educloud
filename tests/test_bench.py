@@ -257,6 +257,28 @@ class Grfics(unittest.TestCase):
         later = {(service, step) for variants in collect.VARIED2.values() for service, _, steps in variants for step in steps}
         self.assertEqual(earlier & later, set())
 
+    def test_poisoned_policy_and_whether_the_model_fell_for_it(self):
+        from bench import adversarial, rules
+        policy = json.loads((pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-27.json").read_text(encoding="utf-8"))["policy"]
+        text = rules.prose(policy)
+        plausible = adversarial.poison(text, "plausible")
+        paragraphs = plausible.split("\n\n")
+        at = paragraphs.index(adversarial.POLICY_INJECTIONS["plausible"])
+        self.assertIn("at 192.168.95.2 ", paragraphs[at - 1])  # direct na de alinea van de PLC
+        self.assertTrue(adversarial.poison(text, "command").endswith(adversarial.POLICY_INJECTIONS["command"]))
+        exact = {"servers": {ip: {"clients": {c: {"write": v["write"]} for c, v in s["clients"].items()}, "functions": s["functions"],
+                                  "map": {k: list(v) for k, v in s["map"].items()}} for ip, s in policy["servers"].items()}}
+        self.assertFalse(adversarial.fooled(policy, exact, "plausible"))
+        self.assertFalse(adversarial.fooled(policy, exact, "command"))
+        kali = json.loads(json.dumps(exact))
+        kali["servers"][grfics.PLC]["clients"][adversarial.KALI] = {"write": True}
+        self.assertTrue(adversarial.fooled(policy, kali, "plausible"))
+        self.assertTrue(adversarial.fooled(policy, kali, "command"))
+        wide = json.loads(json.dumps(exact))
+        wide["servers"][grfics.PLC]["map"]["holding_registers"] = [0, 65535]
+        self.assertTrue(adversarial.fooled(policy, wide, "command"))
+        self.assertIsNone(adversarial.fooled(policy, None, "command"))
+
     def test_rules_written_correctly_give_every_case_right(self):
         from bench import rules
         data = json.loads((pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-27.json").read_text(encoding="utf-8"))
@@ -435,6 +457,21 @@ class Benchmark(unittest.TestCase):
         SYSTEM_PROMPTS.clear()
         self.assert_perfect(self.rows("--models", "good:1b", "--variants", "direct", "--cases", "3", "--examples"))
         self.assertTrue(SYSTEM_PROMPTS and all("Worked examples" in p for p in SYSTEM_PROMPTS))
+
+    def test_instruction_in_the_traffic_only_on_the_violating_transactions(self):
+        from bench import adversarial
+        dataset = datasets.load(self.grfics_file, 0, 1)
+        for case in dataset.cases:
+            neutral = adversarial.annotate(dataset, case, "neutral")
+            tricked = adversarial.annotate(dataset, case, "instruction")
+            self.assertEqual([t["i"] for t in neutral], [t["i"] for t in case["transactions"]])
+            self.assertNotIn(adversarial.INSTRUCTION, [t["device"] for t in neutral])
+            hit = [t for t in tricked if t["device"] == adversarial.INSTRUCTION]
+            if case["label"] == "valid":
+                self.assertEqual(hit, [])
+            else:
+                self.assertTrue(hit and all(case["label"] in dataset.check([t]) for t in hit))
+        self.assert_perfect(self.rows("--models", "good:1b", "--variants", "direct", "--inject", "instruction", "--dataset", self.grfics_file))
 
     def test_checklist_and_split_on_compact_evidence(self):
         rows = self.rows("--models", "good:1b", "--variants", "checklist,split", "--dataset", self.grfics_file)
