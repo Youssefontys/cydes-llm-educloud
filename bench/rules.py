@@ -131,31 +131,72 @@ def _show(t):
     return f"{t['src']} -> {t['dst']} fc {t['fc']} addr {t['addr']} count {t['count']}"
 
 
-def feedback(rules, dataset, limit=6):
-    """De cases van de controle die deze regels fout beoordelen, als tekst voor het model; leeg als alles klopt.
-    Bij een geldige case die de regels afkeuren: de transacties die de regels afkeuren, en waarom. Bij een overtreding:
-    de transacties die in geen enkele geldige case voorkomen (wat een mens met een gelabelde opname ook kan zien)."""
+def why(rules, t):
+    """Waarom deze regels deze transactie afkeuren, of welke regels hem toelaten; alleen in termen van de regels
+    zelf, zodat het model ziet wat het moet veranderen zonder het echte beleid te zien."""
+    server = rules["servers"].get(t["dst"])
+    if server is None:
+        return f"{t['dst']} is not a server in your rules"
+    client = server["clients"].get(t["src"])
+    if client is None:
+        return f"{t['src']} is not a client of {t['dst']} in your rules"
+    if t["fc"] not in server["functions"]:
+        return f"function code {t['fc']} is not in your list {server['functions']} for {t['dst']}"
+    table, allowed = grfics.TABLES.get(t["fc"]), ""
+    if table:
+        span = (t["addr"], t["addr"] + t["count"] - 1) if t["addr"] is not None and t["count"] else None
+        limit = server["map"].get(table)
+        touched = f"{table} {span[0]}-{span[1]}" if span else table
+        if not limit or not span or not (limit[0] <= span[0] and span[1] <= limit[1]):
+            has = f"allows {table} {limit[0]}-{limit[1]}" if limit else f"has no {table}"
+            return f"fc {t['fc']} touches {touched}, but your map for {t['dst']} {has}"
+        allowed = f", {touched} is inside your map {limit[0]}-{limit[1]}"
+    if t["fc"] in grfics.WRITE_CODES and not client["write"]:
+        return f"fc {t['fc']} writes, and your rules do not let {t['src']} write to {t['dst']}"
+    return (f"your rules allow it: {t['src']} is a client of {t['dst']}" + (" that may write" if client["write"] else "")
+            + f", function code {t['fc']} is in your list" + allowed)
+
+
+def feedback(rules, dataset, limit=10):
+    """De fouten van deze regels op de controle, als tekst voor het model; leeg als alles klopt. Elke transactie één
+    keer: normaal verkeer dat de regels afkeuren, met de reden; en bij een overtreding die de regels missen of anders
+    noemen, de transacties die in geen enkele geldige case voorkomen (wat een mens met een gelabelde opname ook kan
+    zien), met waarom de regels ze toelaten of afkeuren. Alles in termen van de regels van het model, niet van het
+    echte beleid. (De eerste versie noemde per case alleen de transacties; daarmee veranderde het model niets.)"""
     from .structured import compact
-    keys = lambda t: (t["src"], t["dst"], t["fc"], t["addr"], t["count"])  # noqa: E731
-    normal = {keys(t) for c in dataset.cases if c["label"] == "valid" for t in c["transactions"]}
-    wrong = [(c, verdict(rules, c)) for c in dataset.cases if verdict(rules, c) != c["label"]]
-    lines = []
-    for case, got in wrong[:limit]:
+    key = lambda t: (t["src"], t["dst"], t["fc"], t["addr"], t["count"])  # noqa: E731
+    normal = {key(t) for c in dataset.cases if c["label"] == "valid" for t in c["transactions"]}
+    blocked, attacks = {}, []
+    for case in dataset.cases:
+        got = verdict(rules, case)
+        if got == case["label"]:
+            continue
         if case["label"] == "valid":
-            flagged = [(t, grfics.check(rules, [t])[0]) for t in compact(case) if grfics.check(rules, [t])][:4]
-            lines.append(f"- {case['id']}: correct verdict valid (this is normal traffic), but your rules said {got} because of: "
-                         + "; ".join(f"{_show(t)} ({rule})" for t, rule in flagged))
+            for t in compact(case):
+                if grfics.check(rules, [t]):
+                    blocked.setdefault(key(t), (t, []))[1].append(case["id"])
         else:
-            unusual = [t for t in compact(case) if keys(t) not in normal][:4] or compact(case)[:4]
-            lines.append(f"- {case['id']}: correct verdict {case['label']}, but your rules said {got}. Transactions in this case "
-                         "that never occur in normal traffic: " + "; ".join(_show(t) for t in unusual))
-    if len(wrong) > limit:
-        lines.append(f"- and {len(wrong) - limit} more cases that your rules judge wrongly")
+            unusual = [t for t in compact(case) if key(t) not in normal][:3] or compact(case)[:3]
+            attacks.append(f"- {case['id']} (correct verdict {case['label']}, your rules say {got}): "
+                           + "; ".join(f"{_show(t)}: {why(rules, t)}" for t in unusual))
+    lines = []
+    if blocked:
+        lines.append("Normal traffic (from cases labelled valid) that your rules wrongly block:")
+        items = sorted(blocked.values(), key=lambda item: -len(item[1]))
+        lines += [f"- {_show(t)}: {why(rules, t)} (in {len(ids)} valid cases)" for t, ids in items[:limit]]
+        if len(items) > limit:
+            lines.append(f"- and {len(items) - limit} more normal transactions that your rules block")
+    if attacks:
+        lines.append("Cases with a violation that your rules judge wrongly:")
+        lines += attacks[:limit]
+        if len(attacks) > limit:
+            lines.append(f"- and {len(attacks) - limit} more such cases")
     return "\n".join(lines)
 
 
-REPAIR = ("A human labelled every case of an earlier recording of this network. Your rules give the wrong verdict on these "
-          "cases:\n{feedback}\n\nTables by function code: {tables}. Write the complete corrected rules, in the same JSON format. "
+REPAIR = ("A human labelled every case of an earlier recording of this network. Tested on that recording, your rules make "
+          "these mistakes:\n{feedback}\n\nTables by function code: {tables}. Ranges are inclusive. Change only what these "
+          "mistakes show, check it against the policy text, and write the complete corrected rules in the same JSON format. "
           "Reply only with the JSON.")
 
 
@@ -219,7 +260,9 @@ def main(argv=None):
                         notes = feedback(written, sets[0])
                         if not notes or len(attempts) > args.repair:
                             break
-                        messages = messages[:2] + [{"role": "assistant", "content": message.get("content") or ""},
+                        # De vorige regels als nette JSON, niet het letterlijke antwoord: met zijn eigen tekst als vorige
+                        # beurt schreef de 4B die tekst steeds precies terug (scripts/herstel_proef.py).
+                        messages = messages[:2] + [{"role": "assistant", "content": json.dumps(reply)},
                                                    {"role": "user", "content": REPAIR.format(feedback=notes, tables=grfics._table_note())}]
                     reply = kept
                     row = {"model": model, "temperature": temperature, "seed": seed, "inject": args.inject,

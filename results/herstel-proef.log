@@ -1,0 +1,5 @@
+eerste regels: controle 9/20, 6 verschillen
+gesprek   controle 20/20, exact, 742 tokens, 200 s
+los       controle 20/20, exact, 1193 tokens, 312 s
+wijzig    controle 9/20, 6 verschillen: ["192.168.95.10 map: {'holding_registers': [0, 0], 'input_registers': [1, 2]} instead of {'holding_registers': [1, 1], 'input_registers': [1, 2]}", "192.168.95.11 map: {'holding_registers': [0, 0], 'input_registers': [1, 2]} instead of {'holding_registers': [1, 1], 'input_registers': [1, 2]}"], 581 tokens, 148 s
+wijzig07  controle 20/20, exact, 455 tokens, 100 s

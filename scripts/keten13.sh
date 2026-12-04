@@ -8,9 +8,7 @@ ONLY=$(seq -f "grfics-%03g" 31 70 | paste -sd,)
 rules() { echo "== $(date "+%d-%m %H:%M") rules $*"; venv/bin/python -m bench.rules "$@"; }
 run() { echo "== $(date "+%d-%m %H:%M") run $*"; venv/bin/python -m bench.run "$@"; }
 echo "keten13 start $(date "+%d-%m %H:%M")"
-# 3. Het briefje als alarm: een patroon en een tweede AI als detector.
-echo "== $(date "+%d-%m %H:%M") briefjes-alarm"
-venv/bin/python scripts/briefjes_alarm.py --llm qwen3.5:4b-q4_K_M --out results/2026-12-04-briefjes-alarm.json
+# 3. Het briefje als alarm: gedraaid op 04-12 21:15, zie results/2026-12-04-briefjes-alarm.json.
 # 4. Herstellen: de fouten op de controle (17-11) terug naar het model, hooguit 3 keer. Op de drie rommelige teksten
 #    en op de vergiftigde zin.
 for f in data/beleid/*.md; do

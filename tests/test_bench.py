@@ -346,8 +346,8 @@ class Grfics(unittest.TestCase):
         self.assertTrue(row["exact"])
         self.assertEqual(row["rules"], rules.to_policy(good))
         notes = seen[1][-1]["content"]
-        self.assertIn("correct verdict valid", notes)
-        self.assertIn(grfics.HMI, notes)
+        self.assertIn("wrongly block", notes)
+        self.assertIn(f"{grfics.HMI} is not a client of {grfics.PLC} in your rules", notes)
         self.assertNotIn('"write"', notes)  # geen beleid in de terugkoppeling
 
     def test_repair_stops_when_the_rules_already_pass(self):
