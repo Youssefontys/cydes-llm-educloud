@@ -26,6 +26,30 @@ daarmee zijn alle 220 cases van de vier datasets goed; laat je het model zelf co
 checklist of in vragen per regel, dan scoort het onder altijd `valid`. Zie
 [docs/experimenten.md](docs/experimenten.md).
 
+## Inhoud
+
+- [De taak: Modbus-verkeer bij de PLC toetsen aan een beleid](#de-taak-modbus-verkeer-bij-de-plc-toetsen-aan-een-beleid)
+- [Dezelfde tools, vijf manieren](#dezelfde-tools-vijf-manieren)
+- [Wat er gemeten wordt](#wat-er-gemeten-wordt)
+- [Zo gebruik je de repo, stap voor stap](#zo-gebruik-je-de-repo-stap-voor-stap)
+  - [0. Wat je nodig hebt](#0-wat-je-nodig-hebt)
+  - [1. De repo klonen](#1-de-repo-klonen)
+  - [2. Inloggen op Educloud en sleutels aanmaken](#2-inloggen-op-educloud-en-sleutels-aanmaken)
+  - [3. De sleutels invullen](#3-de-sleutels-invullen)
+  - [4. De omgeving neerzetten (deploy)](#4-de-omgeving-neerzetten-deploy)
+  - [5. Inloggen op de VM's en rondkijken](#5-inloggen-op-de-vms-en-rondkijken)
+  - [6. Een eigen dataset opnemen (data, optioneel)](#6-een-eigen-dataset-opnemen-data-optioneel)
+  - [7. De benchmark draaien (bench)](#7-de-benchmark-draaien-bench)
+  - [8. Lange metingen in de achtergrond (op de VM)](#8-lange-metingen-in-de-achtergrond-op-de-vm)
+  - [9. De uitkomsten bekijken](#9-de-uitkomsten-bekijken)
+  - [10. Alles weer weghalen (undo)](#10-alles-weer-weghalen-undo)
+  - [11. Een eigen testcase of eigen data](#11-een-eigen-testcase-of-eigen-data)
+  - [Als het misgaat](#als-het-misgaat)
+- [Wat erin zit](#wat-erin-zit)
+- [Getest, en niet getest](#getest-en-niet-getest)
+- [Metingen](#metingen)
+- [GRFICSv3](#grficsv3)
+
 ## De taak: Modbus-verkeer bij de PLC toetsen aan een beleid
 
 Een case is een venster van ongeveer acht seconden Modbus/TCP-verkeer bij de PLC van GRFICSv3: 16 tot 25 transacties,
