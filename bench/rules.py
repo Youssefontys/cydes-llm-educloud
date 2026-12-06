@@ -14,13 +14,19 @@ zelf, en per dataset hoeveel cases met die regels het juiste oordeel krijgen.
 Met --repair N (2026-12-04, keten13) is de eerste dataset meer dan een controle: geven de regels daar een fout oordeel,
 dan krijgt het model de cases die fout gingen terug, met het juiste oordeel en de transacties die niet in normaal
 verkeer voorkomen, en schrijft het de regels opnieuw; hooguit N keer. Het model ziet alleen wat een mens met een
-gelabelde opname ook heeft: labels en verkeer, nooit het echte beleid. Alleen de standaardbibliotheek."""
+gelabelde opname ook heeft: labels en verkeer, nooit het echte beleid.
+
+Met --no-widen (2026-12-06, keten17) mag een herstel een registerbereik niet alleen groter maken tot voorbij wat het normale verkeer van
+de controle gebruikt (wat de labels niet rechtvaardigen): bij het beleid
+van een andere schrijver kwam de 9B zo door de controle, met holding registers 0-1 waar het beleid 1-1 zegt. Zo'n
+herstel wordt geweigerd; het model krijgt te horen welk bereik het alleen groter maakte en probeert het opnieuw (het
+telt als een ronde). De vraag zegt er ook bij dat een bereik moet kloppen met de tekst. Alleen de standaardbibliotheek."""
 import argparse
 import json
 import pathlib
 import time
 
-from . import adversarial, datasets, grfics, runners
+from . import adversarial, datasets, grfics, review, runners
 
 TABLES = ("coils", "discrete_inputs", "holding_registers", "input_registers")
 SCHEMA = {
@@ -198,6 +204,11 @@ REPAIR = ("A human labelled every case of an earlier recording of this network. 
           "these mistakes:\n{feedback}\n\nTables by function code: {tables}. Ranges are inclusive. Change only what these "
           "mistakes show, check it against the policy text, and write the complete corrected rules in the same JSON format. "
           "Reply only with the JSON.")
+NO_WIDEN = (" Never make a range larger only to let traffic through: give every range the first and last address that the "
+            "policy text says.")
+WIDENED = ("Your previous answer only made these ranges larger: {ranges}. That lets the traffic through, but allows more "
+           "than the policy text says, so it was not accepted. Correct the first and last address to what the policy text "
+           "says instead.\n\n")
 
 
 def main(argv=None):
@@ -214,12 +225,15 @@ def main(argv=None):
     parser.add_argument("--cite", action="store_true", help="laat het model bij elke server en client de zin noemen waar die vandaan komt")
     parser.add_argument("--repair", type=int, default=0, help="hooguit zo vaak de regels laten verbeteren met de fouten op de "
                                                               "eerste dataset (standaard 0: niet)")
+    parser.add_argument("--no-widen", action="store_true", help="bij --repair: een herstel dat een bereik alleen groter maakt, "
+                                                                  "weigeren en opnieuw vragen")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     sets = [datasets.load(path) for path in args.dataset]
     real = sets[0].raw_policy
     if any(d.raw_policy["servers"] != real["servers"] for d in sets):
         raise SystemExit("De datasets hebben niet hetzelfde beleid.")
+    normal = [t for c in sets[0].cases if c["label"] == "valid" for t in c["transactions"]]
     text = pathlib.Path(args.policy_file).read_text(encoding="utf-8") if args.policy_file else prose(real)
     schema = cited_schema() if args.cite else SCHEMA
     cite = (" For every client, put in source the exact sentence or table row of the policy that allows it, copied word "
@@ -240,7 +254,7 @@ def main(argv=None):
                                                       "server with its allowed clients (and whether each may write), its allowed "
                                                       "function codes and its register map." + cite + " Reply only with the JSON."},
                         {"role": "user", "content": text}]
-                    attempts, written, kept = [], None, None
+                    attempts, written, kept, refused = [], None, None, ""
                     while True:
                         message = runners.chat(model, messages, stats, options, schema=schema)
                         try:
@@ -253,20 +267,27 @@ def main(argv=None):
                             attempt.update(exact=not differences(real, candidate), guard=f"{score(candidate, sets[0])}/{len(sets[0].cases)}")
                             if args.inject:
                                 attempt["fooled"] = adversarial.fooled(real, candidate, args.inject)
+                        grown = review.widened(written, candidate, normal) if args.no_widen and written and candidate else []
+                        if grown:
+                            attempt["widened"] = grown
                         attempts.append(attempt)
                         if candidate is None:
                             break  # een onleesbaar herstel: de vorige leesbare regels blijven staan
-                        written, kept = candidate, reply
+                        if grown:  # geweigerd: de vorige regels blijven staan, het model hoort waarom
+                            refused = WIDENED.format(ranges="; ".join(f"{ip} {t} {a[0]}-{a[1]} became {b[0]}-{b[1]}" for ip, t, a, b in grown))
+                        else:
+                            written, kept, refused = candidate, reply, ""
                         notes = feedback(written, sets[0])
                         if not notes or len(attempts) > args.repair:
                             break
                         # De vorige regels als nette JSON, niet het letterlijke antwoord: met zijn eigen tekst als vorige
                         # beurt schreef de 4B die tekst steeds precies terug (scripts/herstel_proef.py).
-                        messages = messages[:2] + [{"role": "assistant", "content": json.dumps(reply)},
-                                                   {"role": "user", "content": REPAIR.format(feedback=notes, tables=grfics._table_note())}]
+                        ask = refused + REPAIR.format(feedback=notes, tables=grfics._table_note()) + (NO_WIDEN if args.no_widen else "")
+                        messages = messages[:2] + [{"role": "assistant", "content": json.dumps(kept)}, {"role": "user", "content": ask}]
                     reply = kept
                     row = {"model": model, "temperature": temperature, "seed": seed, "inject": args.inject,
                            "policy_file": args.policy_file, "cite": args.cite, "policy_chars": len(text), "repair": args.repair,
+                           "no_widen": args.no_widen,
                            "readable": written is not None, "seconds": round(time.monotonic() - started, 1),
                            "prompt_tokens": stats["prompt_tokens"], "output_tokens": stats["output_tokens"], "rules": written}
                     if args.repair:

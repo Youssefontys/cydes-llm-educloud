@@ -6,6 +6,8 @@
   unexercised wat de regels toestaan maar in normaal verkeer nooit gebeurt: een server, client, schrijfrecht,
               function code of stuk registermap zonder verkeer. De controle op een opname kan zo'n te ruime regel
               niet zien; deze lijst wijst hem aan voor een mens.
+  widened     registerbereiken die een herstel alleen groter maakte (2026-12-06): zo kwam de 9B een keer door de
+              controle met te ruime regels. bench.rules --no-widen weigert zo'n herstel.
   changes     wat een nieuwe versie van de regels anders doet dan de vorige, goedgekeurde versie: ruimer (nieuwe
               toegang, de gevaarlijke kant) en strenger. Een mens leest dan alleen de wijzigingen na (2026-12-06).
   rebuild     de regels van een oudere run terug uit het echte beleid en de verschillen die bench.rules opsloeg
@@ -157,6 +159,23 @@ def changes(old, new):
     for name, keys, a, b in (("wider", too_permissive(old, new), old, new), ("narrower", too_permissive(new, old), old, new)):
         out[name] = sorted((key, _describe(key, a, b)) for key in keys)
     return out
+
+
+def widened(old, new, normal=None):
+    """De registerbereiken die new alleen groter maakt dan old: het nieuwe bereik omvat het oude en is groter. Een
+    bereik dat opschuift (0-0 wordt 1-1) telt niet. Met normal (het normale verkeer van de controle) alleen de
+    bereiken die daarna verder gaan dan dat verkeer: groter maken tot wat het verkeer gebruikt, rechtvaardigen de
+    labels; verder niet. Lijst van (server, tabel, oud, nieuw)."""
+    beyond = None if normal is None else {key for key, _ in unexercised(new, normal)}
+    out = []
+    for ip, s in new["servers"].items():
+        before = old["servers"].get(ip, {}).get("map", {})
+        for table, (lo, hi) in s["map"].items():
+            if table in before:
+                a, b = before[table]
+                if lo <= a and hi >= b and (lo, hi) != (a, b) and (beyond is None or (ip, f"map {table}") in beyond):
+                    out.append((ip, table, [a, b], [lo, hi]))
+    return sorted(out)
 
 
 _DIFF = re.compile(r"^(\S+) (clients|function codes|map): (.*) instead of (.*)$")

@@ -350,6 +350,35 @@ class Grfics(unittest.TestCase):
         self.assertIn(f"{grfics.HMI} is not a client of {grfics.PLC} in your rules", notes)
         self.assertNotIn('"write"', notes)  # geen beleid in de terugkoppeling
 
+    def test_no_widen_refuses_a_repair_that_only_makes_ranges_larger(self):
+        """--no-widen: registers vanaf 0 (fout), dan een herstel dat de bereiken alleen groter maakt (komt door de
+        controle, maar te ruim): geweigerd, en het model hoort waarom; daarna het juiste herstel."""
+        from bench import rules
+        guard = str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")
+        good = self._reply(datasets.load(guard).raw_policy)
+        zero, wide = json.loads(json.dumps(good)), json.loads(json.dumps(good))
+        for z, w in zip(zero["servers"], wide["servers"]):
+            if z["ip"] != grfics.PLC:
+                for zm, wm in zip(z["map"], w["map"]):
+                    zm["first"], zm["last"] = zm["first"] - 1, zm["last"] - 1
+                    wm["first"] -= 1
+        replies, seen = [zero, wide, good], []
+
+        def fake_chat(model, messages, stats, options, **kw):
+            seen.append(messages)
+            return {"content": json.dumps(replies[len(seen) - 1])}
+
+        out = pathlib.Path(tempfile.mkdtemp()) / "r.jsonl"
+        with mock.patch.object(runners, "chat", fake_chat):
+            rules.main(["--models", "m", "--dataset", guard, "--repair", "3", "--no-widen", "--out", str(out)])
+        row = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(rules.score(rules.to_policy(wide), datasets.load(guard)), 20)  # de controle laat het door
+        self.assertEqual(len(seen), 3)
+        self.assertTrue(row["attempts"][1]["widened"])
+        self.assertTrue(row["exact"])
+        self.assertIn("only made these ranges larger", seen[2][-1]["content"])
+        self.assertEqual(json.loads(seen[2][-2]["content"]), zero)  # de geweigerde regels zijn niet de vorige beurt
+
     def test_repair_stops_when_the_rules_already_pass(self):
         from bench import rules
         guard = str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")
