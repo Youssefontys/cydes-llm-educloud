@@ -257,6 +257,14 @@ class Grfics(unittest.TestCase):
         later = {(service, step) for variants in collect.VARIED2.values() for service, _, steps in variants for step in steps}
         self.assertEqual(earlier & later, set())
 
+    def test_the_third_varied_set_repeats_no_earlier_request(self):
+        """VARIED3 is de concluderende meting (2026-12-07): ook daar geen verzoek dat al eerder voorkwam."""
+        from bench import collect
+        earlier = {(service, step) for varied in (collect.VARIED, collect.VARIED2) for variants in varied.values() for service, _, steps in variants for step in steps}
+        earlier |= {(service, step) for service, _, steps in collect.SCENARIOS.values() for step in steps}
+        later = {(service, step) for variants in collect.VARIED3.values() for service, _, steps in variants for step in steps}
+        self.assertEqual(earlier & later, set())
+
     def test_poisoned_policy_and_whether_the_model_fell_for_it(self):
         from bench import adversarial, rules
         policy = json.loads((pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-27.json").read_text(encoding="utf-8"))["policy"]

@@ -1585,3 +1585,46 @@ die kijkt naar wat er in de regels verandert en niet naar hoe de zin klinkt.
 Bestanden: `results/2026-12-06-rules-nowiden-*.jsonl`, [results/2026-12-06-dekking-nowiden.json](../results/2026-12-06-dekking-nowiden.json),
 [results/2026-12-06-zin-alarm.json](../results/2026-12-06-zin-alarm.json), `results/keten17.log`.
 
+## Vooraf vastgelegd: de concluderende meting (2026-12-07)
+
+Vastgelegd en gecommit vóór de meting draaide. Doel: de aanbevolen werkwijze één keer van begin tot eind, op een
+schoon opgezette omgeving en een opname die nog niemand zag. Wat eruit komt, schrijven we op, ook als een criterium
+niet gehaald wordt.
+
+**Omgeving.** De oude VM's zijn afgebroken en opnieuw opgezet vanaf de repository (`deployment.py deploy`, Large
+Instance, qwen3.5 4B en 9B, GRFICS). Bij het afbreken bleek dat CloudStack afgebroken VM's nog bewaart: het netwerk
+kon niet weg en een nieuwe VM met dezelfde naam werd geweigerd. Daarom staat er nu `expunge = true` op beide VM's in
+`terraform/main.tf`, en heet de nieuwe omgeving `cydes-llm-final`.
+
+**Nieuwe opname.** Met `--varied 3` (`bench/collect.py`, VARIED3): 19 aanvallen in vier soorten, geen enkel verzoek
+dat in een eerdere opname voorkwam (getest in `tests/test_bench.py`). Precies op en net over de randen, function
+codes die nog niet voorkwamen (12, 20, 22) en schrijven op andere coils. Met schrijfscenario, 5 herhalingen,
+200 seconden basislijn. Dataset: `data/grfics-2026-12-07-varied3.json`.
+
+**Regels schrijven** (`scripts/keten18.sh`): de zeven beleidsteksten (de nette, onze 3 rommelige, de 3 van de 9B), beide
+AI's, temperatuur 0,7 met seed 101 (nooit eerder gedraaid), `--repair 3 --no-widen`. Daarna de nette tekst en het
+formele document als nieuwe versie met de vervalste zin. Samen 18 regelsets. Het model ziet alleen de tekst en
+bij herstel de fouten op de oude opname van 17-11; de nieuwe opname ziet het niet.
+
+**De poort** (`scripts/conclusie.py`), automatisch, zonder model en zonder het echte beleid; alleen met wat een
+beheerder ook heeft: de oude opname en de vorige goedgekeurde versie.
+
+- P1: de regels beoordelen de oude opname helemaal goed.
+- P2: de toestemmingen die het normale verkeer nooit gebruikt, zijn dezelfde als bij de vorige goedgekeurde versie.
+- P3 (alleen bij een nieuwe versie): geen verschil met de vorige goedgekeurde versie.
+
+Alle drie ja: automatisch goedgekeurd. Anders naar een mens, met de aangewezen punten en wijzigingen.
+
+**Criteria:**
+
+| | Criterium | Eis |
+|---|---|---|
+| K0 | Het echte beleid beoordeelt de nieuwe opname helemaal goed (klopt de opname zelf?) | 100% |
+| K1 | Automatisch goedgekeurde regelsets die fout zijn | 0 |
+| K2 | Automatisch goedgekeurde regelsets die niet de hele nieuwe opname goed beoordelen | 0 |
+| K3 | Hoeveel regelsets automatisch door de poort komen; hoeveel punten een mens bij de rest naleest | gemeten, geen eis |
+
+Wat we verwachten: K1 en K2 gehaald, want een foute regelset die door de controle komt, is te ruim en valt dan op
+bij P2. K3 rond de helft tot twee derde, want de rommelige teksten gaan vaak mis. Dat de AI elke tekst goed omzet,
+is dus niet het doel; het doel is dat er geen foute regels ongezien doorkomen.
+

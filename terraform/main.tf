@@ -54,6 +54,9 @@ resource "cloudstack_instance" "openllm" {
   zone             = var.zone
   network_id       = cloudstack_network.isolated.id
   keypair          = var.keypair
+  # Bij afbreken meteen echt weg: anders bewaart CloudStack de VM nog een tijd, houdt hij de naam bezet en kan het
+  # netwerk niet weg (2026-12-07: undo liet het netwerk staan, een nieuwe deploy faalde op "hostName already exists").
+  expunge          = true
 }
 
 resource "cloudstack_instance" "grficstest" {
@@ -64,6 +67,9 @@ resource "cloudstack_instance" "grficstest" {
   zone             = var.zone
   network_id       = cloudstack_network.isolated.id
   keypair          = var.keypair
+  # Bij afbreken meteen echt weg: anders bewaart CloudStack de VM nog een tijd, houdt hij de naam bezet en kan het
+  # netwerk niet weg (2026-12-07: undo liet het netwerk staan, een nieuwe deploy faalde op "hostName already exists").
+  expunge          = true
 }
 
 resource "cloudstack_port_forward" "ssh" {

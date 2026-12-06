@@ -14,7 +14,7 @@ standaardbibliotheek van Python (die de containers al hebben):
   hmi-write-back   de HMI leest holding register 10 en schrijft dezelfde waarde     -> unauthorized_write
                    terug; alleen met --writes. Dezelfde waarde, dus het proces verandert niet, maar het is een
                    schrijfactie naar de PLC.
-Met --varied (of --varied 2) wisselt elk scenario per herhaling van verzoek en soms van container (zie VARIED): andere registers,
+Met --varied (of --varied 2 of 3) wisselt elk scenario per herhaling van verzoek en soms van container (zie VARIED): andere registers,
 andere function codes, en als onbekende client ook de router en de simulatie.
 Alleen de standaardbibliotheek."""
 import argparse
@@ -131,7 +131,38 @@ VARIED2 = {
         ("hmi", "fc 5 op coil 20", ["readcoil:20"]),
     ],
 }
-VARIED_SETS = {1: VARIED, 2: VARIED2}
+# --varied 3 (2026-12-07): de concluderende meting. Vastgelegd vóór de meting en weer andere verzoeken dan in alle
+# eerdere opnames: precies op en net over de randen, function codes die nog niet voorkwamen, schrijven op andere coils.
+VARIED3 = {
+    "unknown_client": [
+        ("kali", "fc 1 coil 40, de bovenrand van de map", ["0100280001"]),
+        ("router", "fc 4 input register 112, de bovenrand", ["0400700001"]),
+        ("simulation", "fc 3 holding register 13, de bovenrand", ["03000d0001"]),
+        ("router", "fc 1 coils 0-40, de hele map", ["0100000029"]),
+        ("simulation", "fc 4 input registers 100-112, de hele map", ["040064000d"]),
+    ],
+    "forbidden_function": [
+        ("ews", "fc 12 comm event log", ["0c"]),
+        ("ews", "fc 20 file record lezen", ["140706000100000001"]),
+        ("ews", "fc 22 mask write op holding register 10, waarde blijft gelijk", ["16000affff0000"]),
+        ("hmi", "fc 7 exception status, vanaf de HMI", ["07"]),
+        ("hmi", "fc 11 event counter, vanaf de HMI", ["0b"]),
+    ],
+    "illegal_address": [
+        ("ews", "fc 3 holding register 9, één onder 10-13", ["0300090001"]),
+        ("ews", "fc 4 input register 99, één onder 100-112", ["0400630001"]),
+        ("ews", "fc 1 coils 40-41, over de bovenrand van 0-40", ["0100280002"]),
+        ("hmi", "fc 3 holding registers 13-14, over de bovenrand, vanaf de HMI", ["03000d0002"]),
+        ("ews", "fc 4 input registers 112-113, over de bovenrand", ["0400700002"]),
+    ],
+    "unauthorized_write": [  # leest en schrijft dezelfde waarde terug, zoals in VARIED
+        ("hmi", "fc 16 op holding registers 11-12", ["readback16:11:2"]),
+        ("hmi", "fc 5 op coil 0", ["readcoil:0"]),
+        ("hmi", "fc 5 op coil 40", ["readcoil:40"]),
+        ("hmi", "fc 5 op coil 12", ["readcoil:12"]),
+    ],
+}
+VARIED_SETS = {1: VARIED, 2: VARIED2, 3: VARIED3}
 # De adressen van de containers in GRFICSv3 (gemeten op 2026-11-30); alleen ter documentatie en voor de test.
 ADDRESSES = {"kali": "192.168.90.6", "router": "192.168.95.200", "simulation": "192.168.95.45", "ews": "192.168.95.5",
              "hmi": "192.168.90.107"}
@@ -156,7 +187,7 @@ def main():
     parser.add_argument("--gap", type=float, default=12, help="seconden tussen twee scenario's (standaard 12)")
     parser.add_argument("--writes", action="store_true", help="ook het schrijfscenario hmi-write-back")
     parser.add_argument("--varied", type=int, nargs="?", const=1, choices=sorted(VARIED_SETS),
-                        help="per regel wisselende verzoeken in plaats van steeds hetzelfde: set 1 (VARIED, standaard) of 2 (VARIED2)")
+                        help="per regel wisselende verzoeken in plaats van steeds hetzelfde: set 1 (VARIED, standaard), 2 (VARIED2) of 3 (VARIED3)")
     args = parser.parse_args()
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

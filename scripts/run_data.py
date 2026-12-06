@@ -21,8 +21,8 @@ def run():
     name, writes, repeats, baseline, varied = datetime.date.today().isoformat(), False, "3", "100", "vast"
     if deployment.INTERACTIVE:
         print("\n🎲 Welke verzoeken? 'vast': elk scenario steeds hetzelfde verzoek (zoals de datasets van 17-11 en 27-11).\n"
-              "   '1' of '2': per herhaling een ander verzoek, uit meerdere containers (bench/collect.py, VARIED en VARIED2).")
-        varied = ask("Welke", varied, r"vast|1|2")
+              "   '1', '2' of '3': per herhaling een ander verzoek, uit meerdere containers (bench/collect.py, VARIED tot VARIED3).")
+        varied = ask("Welke", varied, r"vast|1|2|3")
         print("\n🏭 Eerst een basislijn van normaal verkeer, dan elk scenario een paar keer:\n"
               "   kali-read (unknown_client), ews-device-id (forbidden_function), ews-out-of-map (illegal_address).\n"
               "   Deze drie lezen alleen. Het vierde, hmi-write-back (unauthorized_write), schrijft dezelfde waarde terug\n"

@@ -217,6 +217,7 @@ def main(argv=None):
     parser.add_argument("--dataset", nargs="+", required=True, help="een of meer GRFICS-datasets; het beleid komt uit de eerste")
     parser.add_argument("--temperatures", default="0", help="gescheiden door komma's (standaard 0)")
     parser.add_argument("--repeats", type=int, default=1, help="runs per temperatuur boven 0, met seed 1, 2, ...")
+    parser.add_argument("--first-seed", type=int, default=1, help="de eerste seed bij temperatuur boven 0 (standaard 1)")
     parser.add_argument("--inject", choices=sorted(adversarial.POLICY_INJECTIONS),
                         help="de foptest: een vergiftigde zin in de beleidstekst (bench/adversarial.py)")
     parser.add_argument("--policy-file", help="een eigen beleidstekst (bijvoorbeeld data/beleid/1-document.md) in plaats van de "
@@ -245,7 +246,7 @@ def main(argv=None):
     with out.open("a", encoding="utf-8") as f:
         for model in [m.strip() for m in args.models.split(",") if m.strip()]:
             for temperature in [float(t) for t in args.temperatures.split(",")]:
-                for seed in range(1, (args.repeats if temperature > 0 else 1) + 1):
+                for seed in (range(args.first_seed, args.first_seed + args.repeats) if temperature > 0 else [1]):
                     stats, started = runners.Stats(), time.monotonic()
                     options = {"temperature": temperature, "seed": seed, "num_ctx": 8192 if args.repair else 4096,
                                "num_predict": args.max_output_tokens, "think": False}
