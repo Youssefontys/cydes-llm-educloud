@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blinde naleestest</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: rustig en zakelijk, een werkinstrument voor één beoordelaar.
+   IDEA: een controleformulier voor een firewallwijziging: lijst links, aantekeningen rechts.
+   PICTURE: de regellijst zelf, groot, met aanklikbare regels die rood doorgestreept worden.
+   COLOUR and TYPE: zwart op wit met één mintveld voor de aangewezen punten; Space Grotesk en Inter.
+   LAYOUT: kop met voortgang, twee kolommen (lijst, punten en beleid), knoppen onderaan; onder 760px gestapeld. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0f0f);--ink:light-dark(#111,#eee);--soft:light-dark(#666,#a5a5a5);--line:light-dark(#e3e3e3,#2a2c2c);--mint:light-dark(#b8f5d0,#123d27);--mintink:light-dark(#0b3b22,#b8f5d0);--bad:light-dark(#c62828,#ff7b72);--badbg:light-dark(#fdecea,#3a1514)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4vw,44px)}h2{font-size:22px}h3{font-size:17px}
+.band{padding:clamp(22px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:14px}
+.prog{font-family:"Space Grotesk",Inter,sans-serif;font-size:20px;white-space:nowrap}
+.bar{height:6px;background:var(--line);margin-top:10px}.bar i{display:block;height:100%;background:var(--ink);transition:width .3s}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;margin-top:24px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.list{border:1px solid var(--line)}
+.row{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;padding:11px 14px;min-height:44px;cursor:pointer}
+.row:first-child{border-top:0}
+.row.head{background:light-dark(#f4f4f4,#181a1a);font-weight:600;font-family:"Space Grotesk",Inter,sans-serif}
+.row:hover{background:light-dark(#fafafa,#151717)}
+.row:focus-visible,.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row .box{flex:none;width:20px;height:20px;border:1.5px solid var(--soft);margin-top:2px;display:grid;place-items:center;font-size:14px;line-height:1}
+.row.on{background:var(--badbg);color:var(--bad)}.row.on span.t{text-decoration:line-through}.row.on .box{border-color:var(--bad);background:var(--bad);color:#fff}
+.flags{background:var(--mint);color:var(--mintink);padding:18px 20px}
+.flags ul{margin:10px 0 0;padding-left:18px}.flags li{margin:4px 0}
+details{border:1px solid var(--line);margin-top:18px}summary{cursor:pointer;padding:12px 16px;font-weight:600;min-height:44px}
+.doc{white-space:pre-wrap;padding:0 16px 16px;font-size:15px;max-height:420px;overflow:auto}
+.act{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;align-items:center}
+.btn{font:600 16px "Space Grotesk",Inter,sans-serif;padding:12px 22px;min-height:48px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn.go{background:var(--ink);color:var(--bg)}.btn.no{border-color:var(--bad);color:var(--bad)}
+.hint{color:var(--soft);font-size:14px}
+.intro p{max-width:68ch}
+textarea{width:100%;min-height:180px;font:13px/1.4 ui-monospace,monospace;padding:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sum{font-family:"Space Grotesk",Inter,sans-serif;font-size:clamp(28px,4vw,40px);margin:8px 0 18px}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main class="band" id="app"><p>Laden…</p></main>
+<script>
+{
+const DATA = /*DATA*/null;
+const KEY = "cydes-naleestest-v1";
+const app = document.getElementById("app");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let st = {started:false, i:0, answers:[], marked:[], shown:0, spent:0};
+try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.answers)) st = s; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+let since = null;
+const startClock = () => { since = performance.now(); };
+const stopClock = () => { if (since !== null) { st.spent += (performance.now() - since) / 1000; since = null; } };
+document.addEventListener("visibilitychange", () => { if (!st.started || st.i >= DATA.items.length) return; document.hidden ? (stopClock(), save()) : startClock(); });
+
+const policyBlock = open => `<details${open ? " open" : ""}><summary>Het beleidsdocument</summary><div class="doc">${esc(DATA.policy)}</div></details>`;
+
+function intro() {
+  app.innerHTML = `<div class="top"><h1>Blinde naleestest</h1></div>
+  <div class="intro"><p>Een AI heeft het beleidsdocument hieronder tien keer omgezet in regels. Elke lijst is al door de automatische test op een oude opname gekomen. Jij bent de beheerder die ze naleest voordat ze live gaan.</p>
+  <p>Per lijst: <b>keur goed</b> als hij precies het beleid volgt, of <b>keur af</b> en klik de regels aan die fout zijn. Rechts staan de punten die het programma aanwijst: toestemmingen die het normale verkeer nooit gebruikt. Die hoeven niet fout te zijn.</p>
+  <p class="hint">Lees het beleid eerst rustig; de tijd loopt pas vanaf de eerste lijst. Je kunt niet terug naar een eerdere lijst. Je voortgang blijft bewaard in deze browser.</p></div>
+  ${policyBlock(true)}
+  <div class="act"><button class="btn go" id="go">Start met lijst 1</button></div>`;
+  document.getElementById("go").onclick = () => { st.started = true; st.spent = 0; save(); render(); };
+}
+
+function render() {
+  const n = DATA.items.length;
+  if (st.i >= n) return done();
+  const it = DATA.items[st.i];
+  app.innerHTML = `<div class="top"><h1>Lijst ${it.n}</h1><div><div class="prog">${st.i + 1} van ${n}</div><div class="bar"><i style="width:${st.i / n * 100}%"></i></div></div></div>
+  <div class="grid">
+    <section><div class="list" id="list">${it.lines.map((l, j) => `<button class="row${l.head ? " head" : ""}${st.marked.includes(l.id) ? " on" : ""}" data-id="${esc(l.id)}" aria-pressed="${st.marked.includes(l.id)}"><span class="box">${st.marked.includes(l.id) ? "✕" : ""}</span><span class="t">${esc(l.text)}</span></button>`).join("")}</div>
+    <p class="hint">Klik een regel aan om hem als fout te markeren; nog eens klikken haalt de markering weg.</p></section>
+    <aside><div class="flags"><h3>Aangewezen door het programma</h3><ul>${it.flags.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>${policyBlock(false)}</aside>
+  </div>
+  <div class="act"><button class="btn go" id="ok">Goedkeuren</button><button class="btn no" id="no">Afkeuren</button><span class="hint" id="msg"></span></div>`;
+  document.getElementById("list").onclick = e => {
+    const b = e.target.closest(".row"); if (!b) return;
+    const id = b.dataset.id, k = st.marked.indexOf(id);
+    k < 0 ? st.marked.push(id) : st.marked.splice(k, 1);
+    const on = k < 0; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.querySelector(".box").textContent = on ? "✕" : ""; save();
+  };
+  const answer = decision => {
+    if (decision === "fout" && !st.marked.length) { document.getElementById("msg").textContent = "Markeer eerst minstens één foute regel."; return; }
+    stopClock();
+    st.answers.push({n: it.n, decision, marked: decision === "fout" ? st.marked.slice() : [], seconds: Math.round(st.spent * 10) / 10});
+    st.i += 1; st.marked = []; st.spent = 0; save(); render(); window.scrollTo(0, 0);
+  };
+  document.getElementById("ok").onclick = () => answer("goed");
+  document.getElementById("no").onclick = () => answer("fout");
+  startClock();
+}
+
+function done() {
+  const out = JSON.stringify({test: KEY, answers: st.answers}, null, 1);
+  const total = st.answers.reduce((s, a) => s + a.seconds, 0);
+  app.innerHTML = `<div class="top"><h1>Klaar</h1></div>
+  <p class="sum">${st.answers.length} lijsten in ${Math.round(total / 60)} minuten</p>
+  <p>Kopieer de antwoorden hieronder en plak ze in de chat. Welke lijsten fout waren, hoor je daarna.</p>
+  <textarea id="out" readonly>${esc(out)}</textarea>
+  <div class="act"><button class="btn go" id="copy">Kopieer de antwoorden</button><button class="btn" id="reset">Opnieuw beginnen</button><span class="hint" id="msg"></span></div>`;
+  document.getElementById("copy").onclick = async () => {
+    const msg = document.getElementById("msg");
+    try { await navigator.clipboard.writeText(out); msg.textContent = "Gekopieerd."; }
+    catch (e) { const t = document.getElementById("out"); t.focus(); t.select(); msg.textContent = "Kopiëren lukte niet; de tekst is geselecteerd, kopieer hem zelf."; }
+  };
+  document.getElementById("reset").onclick = () => { if (st.answers.length && !document.getElementById("reset").dataset.sure) { document.getElementById("reset").dataset.sure = 1; document.getElementById("msg").textContent = "Klik nog eens om alles te wissen."; return; } st = {started:false, i:0, answers:[], marked:[], shown:0, spent:0}; save(); intro(); };
+}
+
+st.started ? render() : intro();
+}
+</script>
+</body>
+</html>

@@ -6,6 +6,8 @@
   unexercised wat de regels toestaan maar in normaal verkeer nooit gebeurt: een server, client, schrijfrecht,
               function code of stuk registermap zonder verkeer. De controle op een opname kan zo'n te ruime regel
               niet zien; deze lijst wijst hem aan voor een mens.
+  changes     wat een nieuwe versie van de regels anders doet dan de vorige, goedgekeurde versie: ruimer (nieuwe
+              toegang, de gevaarlijke kant) en strenger. Een mens leest dan alleen de wijzigingen na (2026-12-06).
   rebuild     de regels van een oudere run terug uit het echte beleid en de verschillen die bench.rules opsloeg
               (vóór keten13 sloeg die de regels zelf niet op).
 
@@ -128,6 +130,33 @@ def covered(flags, problem):
     """Wijst de lijst van unexercised dit te ruime onderdeel aan? Een vlag op de hele server telt ook."""
     keys = {key for key, _ in flags}
     return problem in keys or (problem[0], "server") in keys
+
+
+def _describe(key, old, new):
+    ip, what = key
+    if what == "server":
+        return f"server {ip}: " + ("new" if ip in new["servers"] else "gone")
+    kind, _, arg = what.partition(" ")
+    a, b = old["servers"].get(ip, {}), new["servers"].get(ip, {})
+    if kind == "client":
+        if arg in b.get("clients", {}):
+            return f"{arg} may now contact {ip}" + (" and write" if b["clients"][arg]["write"] else ", read only")
+        return f"{arg} may no longer contact {ip}"
+    if kind == "write":
+        return f"{arg} may now write to {ip}" if b["clients"][arg]["write"] else f"{arg} may no longer write to {ip}"
+    if kind == "function":
+        return f"function code {arg} on {ip}: " + ("now allowed" if int(arg) in b.get("functions", []) else "no longer allowed")
+    span = lambda s: "-".join(map(str, s["map"][arg])) if arg in s.get("map", {}) else "none"  # noqa: E731
+    return f"{ip} {arg}: {span(a)} becomes {span(b)}"
+
+
+def changes(old, new):
+    """Wat new anders doet dan old, de vorige goedgekeurde versie: {"wider": [(sleutel, zin)], "narrower": [...]}.
+    Wider is nieuwe toegang (dezelfde sleutels als too_permissive); narrower is toegang die wegvalt."""
+    out = {}
+    for name, keys, a, b in (("wider", too_permissive(old, new), old, new), ("narrower", too_permissive(new, old), old, new)):
+        out[name] = sorted((key, _describe(key, a, b)) for key in keys)
+    return out
 
 
 _DIFF = re.compile(r"^(\S+) (clients|function codes|map): (.*) instead of (.*)$")

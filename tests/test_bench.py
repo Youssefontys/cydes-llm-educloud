@@ -373,6 +373,18 @@ class Grfics(unittest.TestCase):
         voted, _ = review.vote([odd, odd, real])
         self.assertEqual(review.wrong_items(policy, voted), {("function", grfics.PLC, 43)})
 
+    def test_changes_show_only_what_the_new_version_does_differently(self):
+        from bench import review
+        policy = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")).raw_policy
+        old = review.rebuild(policy, [])
+        self.assertEqual(review.changes(old, old), {"wider": [], "narrower": []})
+        new = json.loads(json.dumps(old))
+        new["servers"][grfics.PLC]["clients"]["192.168.90.6"] = {"write": True}
+        new["servers"][grfics.PLC]["functions"].remove(16)
+        ch = review.changes(old, new)
+        self.assertEqual(ch["wider"], [((grfics.PLC, "client 192.168.90.6"), f"192.168.90.6 may now contact {grfics.PLC} and write")])
+        self.assertEqual(ch["narrower"], [((grfics.PLC, "function 16"), f"function code 16 on {grfics.PLC}: no longer allowed")])
+
     def test_coverage_points_at_rules_wider_than_normal_traffic(self):
         from bench import review, rules
         d = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json"))
