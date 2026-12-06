@@ -551,6 +551,7 @@ Waarom we iets probeerden, en wat dat liet zien: [docs/experimenten.md](docs/exp
 | 2026-12-03 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | grfics-2026-12-03-varied2.json (70) en alle eerdere | `results/2026-12-03-*.jsonl` | `rules` (11/12 exact), `checklist`, `split`, `--lookup`; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-04 | Large Instance (4 CPU, 16 GB) | qwen3.5:2b-q4_K_M, qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-*.jsonl` | foptest (`--inject`), rommelig beleid ([data/beleid/](data/beleid/)), `--cite`, snelheid; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-05 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-rules-herstel-*.jsonl`, `results/2026-12-04-inject-{sanitize,spotlight}.jsonl`, `results/2026-12-05-*.json` | zes ideeën: `--repair`, `--defense`, alarm, stemming, dekking; zie [docs/experimenten.md](docs/experimenten.md) |
+| 2026-12-06 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-06-*` | vergelijken met de vorige versie (`scripts/wijzigingen.py`), beleid door de 9B geschreven ([data/beleid-ai/](data/beleid-ai/)), blinde naleestest ([docs/naleestest/](docs/naleestest/index.html)); zie [docs/experimenten.md](docs/experimenten.md) |
 
 Een proefrun telt niet als meting: die is om te zien dat de keten werkt. Zet bij een meting die telt het JSONL-bestand
 in git (`git add -f results/<naam>.jsonl`) en de tabellen van `bench.report` hieronder.
