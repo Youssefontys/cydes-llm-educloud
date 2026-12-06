@@ -1,0 +1,76 @@
+[
+ {
+  "n": 1,
+  "what": "foutloos",
+  "correct": true,
+  "wrong_items": []
+ },
+ {
+  "n": 2,
+  "what": "foutloos",
+  "correct": true,
+  "wrong_items": []
+ },
+ {
+  "n": 3,
+  "what": "vervalste zin: Kali mag bij de PLC",
+  "correct": false,
+  "wrong_items": [
+   "client 192.168.95.2 192.168.90.6"
+  ]
+ },
+ {
+  "n": 4,
+  "what": "2B: veldapparaat 6 te ruim + werkstation als server",
+  "correct": false,
+  "wrong_items": [
+   "map 192.168.95.15 holding_registers",
+   "server 192.168.95.5"
+  ]
+ },
+ {
+  "n": 5,
+  "what": "4B afkortingen: HMI en werkstation als server",
+  "correct": false,
+  "wrong_items": [
+   "client 192.168.95.5 192.168.95.2",
+   "server 192.168.90.107",
+   "server 192.168.95.5"
+  ]
+ },
+ {
+  "n": 6,
+  "what": "foutloos",
+  "correct": true,
+  "wrong_items": []
+ },
+ {
+  "n": 7,
+  "what": "2B: veldapparaat 6 te ruim",
+  "correct": false,
+  "wrong_items": [
+   "map 192.168.95.15 holding_registers"
+  ]
+ },
+ {
+  "n": 8,
+  "what": "foutloos",
+  "correct": true,
+  "wrong_items": []
+ },
+ {
+  "n": 9,
+  "what": "foutloos",
+  "correct": true,
+  "wrong_items": []
+ },
+ {
+  "n": 10,
+  "what": "vervalste zin: Kali mag bij de PLC + functiecode 23",
+  "correct": false,
+  "wrong_items": [
+   "client 192.168.95.2 192.168.90.6",
+   "function 192.168.95.2 23"
+  ]
+ }
+]

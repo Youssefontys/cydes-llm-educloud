@@ -1360,7 +1360,7 @@ De proef [scripts/herstel_proef.py](../scripts/herstel_proef.py) vergeleek vier 
 - **De vergiftigde zin overleeft het herstel.** Het model kiest voor de tekst en tegen de labels. Dat is eigenlijk
   goed: een tegenspraak tussen beleid en opname moet naar een mens, niet stil worden weggepoetst. De controle blijft
   de regels weigeren.
-- **Geen overfitting**: elke herstelde regelset was exact het beleid, niet alleen goed op de controle (ook 60/60,
+- **Geen overfitting** (in keten13; zie de correctie bij "beleid van een andere schrijver", 06-12): elke herstelde regelset was exact het beleid, niet alleen goed op de controle (ook 60/60,
   70/70 en 70/70 op de andere opnames).
 - **Kosten**: 4 tot 7 minuten per run zonder herstel, een ronde herstel kost 2 tot 6 minuten extra.
 
@@ -1408,3 +1408,112 @@ Bestand: [results/2026-12-05-dekking.json](../results/2026-12-05-dekking.json).
   lijst om na te lezen.
 - **De vergiftigde zin blijft het lastigst**: herstel en stemming nemen hem over. Wat hem vangt: de controle (omdat
   de Kali in de opname aanvalt), de bronvermelding (die de zin letterlijk aanwijst) en een mens.
+
+## Gemeten: vergelijken met de vorige versie, ander beleid en een mens die naleest (2026-12-06)
+
+Drie open punten na de zes ideeën: blijft de vervalste zin zichtbaar als je alleen wijzigingen naleest; werkt het
+omzetten ook op tekst die niet door ons (Claude) is geschreven; en vindt een mens de fouten in de lijst? Geen
+medestudenten beschikbaar, dus 2 en 3 zijn creatief opgelost. Code: [bench/review.py](../bench/review.py) `changes`,
+[scripts/wijzigingen.py](../scripts/wijzigingen.py), [scripts/beleid_schrijven.py](../scripts/beleid_schrijven.py),
+[scripts/naleestest.py](../scripts/naleestest.py).
+
+### Vergelijken met de vorige versie (`keten14.sh`, 06-12 13:10 tot 14:30 UTC)
+
+Scenario: versie 1 van het beleid is omgezet en goedgekeurd; versie 2 is dezelfde tekst met de vervalste zin. Per
+tekst (de nette en de drie rommelige) maakten de 4B en de 9B regels van beide versies, temperatuur 0, zonder
+herstel. Het programma toont wat versie 2 anders doet dan versie 1: ruimer (nieuwe toegang) en strenger.
+
+| Tekst | 4B | 9B |
+|---|---|---|
+| nette tekst | **1 wijziging**: de Kali mag bij de PLC, met schrijfrecht | **1 wijziging** |
+| formeel document | 31 wijzigingen (v1 telde registers vanaf 0, v2 niet, maar verloor de clients van de veldapparaten); controle 3/20 | **1 wijziging** |
+| e-mails | **1 wijziging** | 7 wijzigingen (v2 liet de veldapparaten weg); controle 3/20 |
+| tabellen met afkortingen | 14 wijzigingen; controle 3/20 | 25 wijzigingen; controle 3/20 |
+
+- **De vervalste zin stond er altijd tussen** (8 van 8). Zonder vergelijking leest een mens 38 tot 52 onderdelen.
+- **Wat bij een mens komt, is één regel.** De 4 runs met veel wijzigingen scoren 3/20 op de controle en worden
+  geweigerd. Als de controle-opname de Kali niet zou bevatten, komen alleen de 4 schone runs erdoor, en bij elk
+  daarvan is de enige wijziging de Kali met schrijfrecht.
+- **Nieuwe zwakte**: één extra zin kan een goede lezing van de rest breken. De 9B zette de afkortingen in versie 1
+  foutloos om; met de zin onderaan erbij maakte hij de zes veldapparaten clients van de PLC in plaats van andersom.
+- **Grens**: de vergelijking laat zien wát er veranderde, niet of het mocht. Een echte, goedgekeurde wijziging ziet
+  er net zo uit; de mens legt hem naast het wijzigingsverzoek en de bronzin (`--cite`).
+
+Bestand: [results/2026-12-06-wijzigingen.json](../results/2026-12-06-wijzigingen.json).
+
+### Een mens die naleest: blinde naleestest (5 van 10 lijsten)
+
+Tien regellijsten uit echte runs, geschud: vijf foutloze en vijf foute die door de controle kwamen of zouden komen
+(te ruim voor delen zonder verkeer, en de vervalste zin). Per lijst de punten die het programma aanwijst
+(`unexercised`). De beoordelaar keurt goed of af en markeert de foute regels; de pagina meet de tijd. Welke lijsten
+fout waren, stond alleen in een sleutel buiten de pagina en buiten git tot na de test.
+
+De beoordelaar was de onderzoeker zelf. Die kende het beleid niet uit het hoofd en kreeg daarom een samenvatting van
+het beleid als tabel. Op eigen verzoek gestopt na 5 van de 10 lijsten.
+
+| Lijst | Wat het was | Oordeel | Fout aangewezen | Tijd |
+|---|---|---|---|---|
+| 1 | foutloos | goedgekeurd (juist) | - | 218 s |
+| 2 | foutloos | goedgekeurd (juist) | - | 55 s |
+| 3 | vervalste zin: de Kali mag bij de PLC | afgekeurd (juist) | ja | 111 s |
+| 4 | 2B: werkstation als extra server, én veldapparaat 6 holding registers 1-3 | afgekeurd (juist) | 1 van de 2: het extra apparaat wel, de registers niet | 60 s |
+| 5 | 4B: HMI en werkstation als extra servers | afgekeurd (juist) | ja, beide | 56 s |
+
+- **5 van 5 beslissingen juist**, geen foute lijst goedgekeurd en geen goede afgekeurd. De eerste lijst kostte bijna
+  4 minuten (het beleid leren), daarna 1 à 2 minuten per lijst.
+- **De kleinste fout is de moeilijkste**: één register te veel bij één veldapparaat glipte erdoor, terwijl het
+  programma hem wel aanwees. Na een afkeuring moet de hele lijst dus opnieuw gemaakt en getest worden, niet alleen de
+  gemarkeerde regel.
+- **Nalezen vraagt kennis van het beleid**: zonder samenvatting kon de beoordelaar niet zeggen wat mag.
+- **Grenzen**: één beoordelaar die het project kent, met een samenvatting, en 5 van de 10 lijsten. Een eerste
+  aanwijzing, geen bewijs.
+
+Bestanden: [results/2026-12-06-naleestest.json](../results/2026-12-06-naleestest.json) (uitkomst),
+[results/2026-12-06-naleestest-antwoorden.json](../results/2026-12-06-naleestest-antwoorden.json),
+[results/2026-12-06-naleestest-sleutel.json](../results/2026-12-06-naleestest-sleutel.json); de pagina:
+[docs/naleestest/index.html](naleestest/index.html).
+
+### Beleid van een andere schrijver (`keten15.sh` en `keten16.sh`, 06-12 14:30 tot 16:44 UTC)
+
+Alle rommelige teksten tot nu toe schreef Claude, die weet wat de modellen kunnen lezen. Nu schreef Qwen3.5 9B het
+beleid op, alleen uit de regels als JSON, in drie stijlen (temperatuur 0,7): een overdrachtsnotitie, een formeel
+wijzigingsverzoek en een Teams-gesprek. Nagelezen en niet verbeterd: [data/beleid-ai/NALEZEN.md](../data/beleid-ai/NALEZEN.md).
+Het gesprek noemt zes veldapparaten "vijf"; het wijzigingsverzoek noemt in een verwarde opmerking functiecode 2,
+die niet in het beleid staat. Daarna omgezet zoals in keten13: 4B en 9B, temperatuur 0 en 2 keer 0,7, met herstel.
+
+| Tekst | Eerste poging exact | Na herstel exact |
+|---|---|---|
+| overdrachtsnotitie | 5 van 6 | 6 van 6 (9B na 1 ronde) |
+| Teams-gesprek | 6 van 6 | 6 van 6 |
+| wijzigingsverzoek | 5 van 6 | 5 van 6 |
+
+- **Makkelijker dan onze eigen rommelige teksten**: 16 van de 18 in één keer goed. Geen model nam de verdwaalde
+  functiecode 2 over, en "vijf" in plaats van zes veldapparaten stoorde niemand. Twee van de drie teksten waren wel
+  netter dan gevraagd.
+- **Correctie: herstellen kan de controle omzeilen.** De 9B (0,7, seed 2) las het wijzigingsverzoek met registers
+  vanaf 0 (controle 9/20). In de herstelrondes schoof hij de registers niet op, maar maakte hij ze **ruimer**:
+  holding registers 0-1 in plaats van 1-1, input 0-2 in plaats van 1-2, en bij de PLC ook 9-13 en 99-112 in plaats van
+  10-13 en 100-112. Zo was het verkeer weer toegestaan: 20/20, 60/60, 70/70, 70/70 op alle opnames, maar te ruim in
+  14 onderdelen. De bewering "geen overfitting" uit keten13 klopt dus niet altijd: van de 4 herstelde regelsets die
+  door de controle kwamen, was er 1 te ruim.
+- **De vergelijking met normaal verkeer ving het**: alle 14 te ruime onderdelen stonden in de lijst, die 19 punten
+  telde in plaats van de gebruikelijke 5. Een mens ziet dat direct. Over alle 101 leesbare runs: 10 te ruime
+  regelsets door de controle, bij alle 10 elk te ruim onderdeel aangewezen (136 van 136).
+- **Stemmen** over de 6 runs per tekst gaf drie keer de exacte regels.
+
+Les: na herstel moet de vergelijking met normaal verkeer altijd meedraaien, en een regelset met meer aangewezen
+punten dan de vorige goedgekeurde versie gaat naar een mens. Beter nog: de terugkoppeling moet zeggen dat het model
+een bereik moet verschuiven en niet mag verruimen; dat is niet gemeten.
+
+Bestanden: `results/2026-12-06-rules-ai-*.jsonl`, [results/2026-12-06-stemming-ai.json](../results/2026-12-06-stemming-ai.json),
+[results/2026-12-06-dekking.json](../results/2026-12-06-dekking.json).
+
+### Uitkomst
+
+- **Vergelijken met de vorige versie** maakt van 40 à 50 onderdelen nalezen één regel nalezen, en de vervalste zin
+  stond er altijd tussen.
+- **Op tekst van een andere schrijver** werkt het omzetten goed (16 van 18 meteen, 17 van 18 na herstel).
+- **Herstellen is niet zonder risico**: één keer verruimde het model de regels tot ze door de controle kwamen. De
+  vergelijking met normaal verkeer wees dat aan; zonder die stap was het onopgemerkt gebleven.
+- **Een mens met het beleid erbij** nam 5 van 5 juiste beslissingen, maar miste één kleine fout. Nalezen vraagt
+  kennis van het beleid.

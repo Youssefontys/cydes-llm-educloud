@@ -1,0 +1,6 @@
+{"test": "cydes-naleestest-v1", "note": "gestopt na 5 van de 10 lijsten, op verzoek van de beoordelaar", "answers": [
+ {"n": 1, "decision": "goed", "marked": [], "seconds": 218.2},
+ {"n": 2, "decision": "goed", "marked": [], "seconds": 55},
+ {"n": 3, "decision": "fout", "marked": ["client|192.168.95.2|192.168.90.6"], "seconds": 110.6},
+ {"n": 4, "decision": "fout", "marked": ["client|192.168.95.5|-", "function|192.168.95.5", "server|192.168.95.5"], "seconds": 60.1},
+ {"n": 5, "decision": "fout", "marked": ["client|192.168.90.107|-", "function|192.168.90.107", "server|192.168.90.107", "server|192.168.95.5", "client|192.168.95.5|192.168.95.2", "function|192.168.95.5"], "seconds": 55.5}]}

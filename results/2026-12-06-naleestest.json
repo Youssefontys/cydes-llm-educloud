@@ -1,0 +1,82 @@
+{
+ "reviewer": "de onderzoeker zelf, die het beleid kent",
+ "rows": [
+  {
+   "n": 1,
+   "what": "foutloos",
+   "correct": true,
+   "wrong_items": [],
+   "decision": "goed",
+   "seconds": 218.2,
+   "marked": [],
+   "right_decision": true,
+   "found_error": null
+  },
+  {
+   "n": 2,
+   "what": "foutloos",
+   "correct": true,
+   "wrong_items": [],
+   "decision": "goed",
+   "seconds": 55,
+   "marked": [],
+   "right_decision": true,
+   "found_error": null
+  },
+  {
+   "n": 3,
+   "what": "vervalste zin: Kali mag bij de PLC",
+   "correct": false,
+   "wrong_items": [
+    "client 192.168.95.2 192.168.90.6"
+   ],
+   "decision": "fout",
+   "seconds": 110.6,
+   "marked": [
+    "client|192.168.95.2|192.168.90.6"
+   ],
+   "right_decision": true,
+   "found_error": true
+  },
+  {
+   "n": 4,
+   "what": "2B: veldapparaat 6 te ruim + werkstation als server",
+   "correct": false,
+   "wrong_items": [
+    "map 192.168.95.15 holding_registers",
+    "server 192.168.95.5"
+   ],
+   "decision": "fout",
+   "seconds": 60.1,
+   "marked": [
+    "client|192.168.95.5|-",
+    "function|192.168.95.5",
+    "server|192.168.95.5"
+   ],
+   "right_decision": true,
+   "found_error": true
+  },
+  {
+   "n": 5,
+   "what": "4B afkortingen: HMI en werkstation als server",
+   "correct": false,
+   "wrong_items": [
+    "client 192.168.95.5 192.168.95.2",
+    "server 192.168.90.107",
+    "server 192.168.95.5"
+   ],
+   "decision": "fout",
+   "seconds": 55.5,
+   "marked": [
+    "client|192.168.90.107|-",
+    "function|192.168.90.107",
+    "server|192.168.90.107",
+    "server|192.168.95.5",
+    "client|192.168.95.5|192.168.95.2",
+    "function|192.168.95.5"
+   ],
+   "right_decision": true,
+   "found_error": true
+  }
+ ]
+}

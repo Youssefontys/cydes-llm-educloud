@@ -83,7 +83,7 @@ function render() {
     <p class="hint">Klik een regel aan om hem als fout te markeren; nog eens klikken haalt de markering weg.</p></section>
     <aside><div class="flags"><h3>Aangewezen door het programma</h3><ul>${it.flags.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>${policyBlock(false)}</aside>
   </div>
-  <div class="act"><button class="btn go" id="ok">Goedkeuren</button><button class="btn no" id="no">Afkeuren</button><span class="hint" id="msg"></span></div>`;
+  <div class="act"><button class="btn go" id="ok">Goedkeuren</button><button class="btn no" id="no">Afkeuren</button><button class="btn" id="stop">Stop hier en toon mijn antwoorden</button><span class="hint" id="msg"></span></div>`;
   document.getElementById("list").onclick = e => {
     const b = e.target.closest(".row"); if (!b) return;
     const id = b.dataset.id, k = st.marked.indexOf(id);
@@ -98,6 +98,7 @@ function render() {
   };
   document.getElementById("ok").onclick = () => answer("goed");
   document.getElementById("no").onclick = () => answer("fout");
+  document.getElementById("stop").onclick = () => { stopClock(); save(); done(); };
   startClock();
 }
 
