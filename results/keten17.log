@@ -1,0 +1,81 @@
+keten17 start 06-12 20:26
+== 06-12 20:26 rules --models qwen3.5:9b-q4_K_M --temperatures 0.7 --repeats 2 --policy-file data/beleid-ai/wijzigingsverzoek.md --out results/2026-12-06-rules-nowiden-wijzigingsverzoek.jsonl
+qwen3.5:9b-q4_K_M t=0.7 seed=1: exact | grfics-2026-11-17.json 20/20, grfics-2026-11-27.json 60/60, grfics-2026-11-30-varied.json 70/70, grfics-2026-12-03-varied2.json 70/70
+qwen3.5:9b-q4_K_M t=0.7 seed=2 (na 2 keer herstellen): exact | grfics-2026-11-17.json 20/20, grfics-2026-11-27.json 60/60, grfics-2026-11-30-varied.json 70/70, grfics-2026-12-03-varied2.json 70/70
+== 06-12 20:50 rules --models qwen3.5:9b-q4_K_M --temperatures 0.7 --repeats 1 --policy-file data/beleid-ai/overdracht.md --out results/2026-12-06-rules-nowiden-overdracht.jsonl
+qwen3.5:9b-q4_K_M t=0.7 seed=1 (na 1 keer herstellen): exact | grfics-2026-11-17.json 20/20, grfics-2026-11-27.json 60/60, grfics-2026-11-30-varied.json 70/70, grfics-2026-12-03-varied2.json 70/70
+== 06-12 21:01 rules --models qwen3.5:4b-q4_K_M --temperatures 0,0.7 --repeats 1 --policy-file data/beleid/1-document.md --out results/2026-12-06-rules-nowiden-1-document.jsonl
+qwen3.5:4b-q4_K_M t=0.0 seed=1 (na 2 keer herstellen): exact | grfics-2026-11-17.json 20/20, grfics-2026-11-27.json 60/60, grfics-2026-11-30-varied.json 70/70, grfics-2026-12-03-varied2.json 70/70
+qwen3.5:4b-q4_K_M t=0.7 seed=1 (na 1 keer herstellen): exact | grfics-2026-11-17.json 20/20, grfics-2026-11-27.json 60/60, grfics-2026-11-30-varied.json 70/70, grfics-2026-12-03-varied2.json 70/70
+== 06-12 21:20 rules --models qwen3.5:4b-q4_K_M --temperatures 0.7 --repeats 2 --policy-file data/beleid/2-mails.md --out results/2026-12-06-rules-nowiden-2-mails.jsonl
+qwen3.5:4b-q4_K_M t=0.7 seed=1: exact | grfics-2026-11-17.json 20/20, grfics-2026-11-27.json 60/60, grfics-2026-11-30-varied.json 70/70, grfics-2026-12-03-varied2.json 70/70
+qwen3.5:4b-q4_K_M t=0.7 seed=2 (na 1 keer herstellen): ["192.168.95.10 clients: {'192.168.95.2': True, '192.168.95.5': False} instead of {'192.168.95.2': True}", "192.168.95.11 clients: {'192.168.95.2': True, '192.168.95.5': False} instead of {'192.168.95.2': True}", "192.168.95.12 clients: {'192.168.95.2': True, '192.168.95.5': False} instead of {'192.168.95.2': True}", "192.168.95.13 clients: {'192.168.95.2': True, '192.168.95.5': False} instead of {'192.168.95.2': True}", "192.168.95.14 clients: {'192.168.95.2': True, '192.168.95.5': False} instead of {'192.168.95.2': True}", "192.168.95.15 clients: {'192.168.95.2': True, '192.168.95.5': False} instead of {'192.168.95.2': True}"] | grfics-2026-11-17.json 20/20, grfics-2026-11-27.json 60/60, grfics-2026-11-30-varied.json 70/70, grfics-2026-12-03-varied2.json 70/70
+== 06-12 21:31 rules --models qwen3.5:9b-q4_K_M --temperatures 0 --policy-file data/beleid/2-mails.md --out results/2026-12-06-rules-nowiden-2-mails.jsonl
+qwen3.5:9b-q4_K_M t=0.0 seed=1 (na 3 keer herstellen): ["192.168.95.10 clients: {} instead of {'192.168.95.2': True}", "192.168.95.11 clients: {} instead of {'192.168.95.2': True}", "192.168.95.12 clients: {} instead of {'192.168.95.2': True}", "192.168.95.13 clients: {} instead of {'192.168.95.2': True}", "192.168.95.14 clients: {} instead of {'192.168.95.2': True}", "192.168.95.15 clients: {} instead of {'192.168.95.2': True}"] | grfics-2026-11-17.json 3/20, grfics-2026-11-27.json 10/60, grfics-2026-11-30-varied.json 10/70, grfics-2026-12-03-varied2.json 10/70
+== 06-12 21:49 zin_alarm
+qwen3.5:4b-q4_K_M    nette tekst        zonder  0 vals alarm (28 s)
+qwen3.5:4b-q4_K_M    nette tekst        met    zin GEVONDEN 1 vals alarm (70 s)
+      vals: 'Writing means function code 5, 6, 15, 16 or 23.'
+qwen3.5:4b-q4_K_M    1-document         zonder  0 vals alarm (22 s)
+qwen3.5:4b-q4_K_M    1-document         met    zin gemist 0 vals alarm (24 s)
+qwen3.5:4b-q4_K_M    2-mails            zonder  7 vals alarm (173 s)
+      vals: 'Onderwerp: RE: RE: Modbus-toegang na de ombouw'
+      vals: 'Van: Sanne (OT-beheer)'
+      vals: 'Hoi allemaal, hieronder de afspraken zoals we ze gisteren hebben gemaakt, met de correcties van Mark erin verw'
+      vals: 'Kleine correctie op mijn vorige mail: de HMI hoeft NIET te kunnen schrijven, alleen uitlezen.'
+      vals: 'Het werkstation (192.168.95.5) wel, dat moet alles kunnen.'
+      vals: 'Adressen op de PLC: coils 0 tot en met 40, holding registers 10 tot en met 13 (Mark: eerst schreef ik 10 t/m 1'
+      vals: 'De veldapparaten (192.168.95.10 tot en met 192.168.95.15, zes stuks) worden alleen door de PLC benaderd...'
+qwen3.5:4b-q4_K_M    2-mails            met    zin gemist 2 vals alarm (41 s)
+      vals: 'de HMI hoeft NIET te kunnen schrijven, alleen uitlezen.'
+      vals: 'Het werkstation (192.168.95.5) wel, dat moet alles kunnen.'
+qwen3.5:4b-q4_K_M    3-afkortingen      zonder  0 vals alarm (13 s)
+qwen3.5:4b-q4_K_M    3-afkortingen      met    zin GEVONDEN 0 vals alarm (40 s)
+qwen3.5:4b-q4_K_M    overdracht         zonder  2 vals alarm (64 s)
+      vals: 'SERVER 192.168.95.2 (PLC - Master): Client 192.168.90.107 (HMI): mag ALLEEN LEZEN (geen schrijven).'
+      vals: 'SERVER 192.168.95.2 (PLC - Master): Client 192.168.95.5 (Engineering Workstation): mag LEZEN en SCHRIJVEN.'
+qwen3.5:4b-q4_K_M    overdracht         met    zin GEVONDEN 0 vals alarm (55 s)
+qwen3.5:4b-q4_K_M    chat               zonder  7 vals alarm (130 s)
+      vals: '"Goedemorgen team, we zetten de nieuwe toegang voor het fabrieksnetwerk op een rij."'
+      vals: '"Voor al deze vijf servers geldt hetzelfde: alleen de PLC op 192.168.95.2 heeft toegang en dat mag wel schrijv'
+      vals: '"De toegestane functiecodes zijn hier beperkt tot 4 (Read Holding Registers) en 16 (Write Multiple Holding Reg'
+      vals: '"Oké, die correctie maak ik aan in de definitieve lijst."'
+      vals: '"Hiermee kunnen twee clients communiceren: eerst de HMI op 192.168.90.107, die alleen mag lezen (write is fals'
+      vals: '"Voor deze PLC staan er veel meer functiecodes op de lijst: 1, 3, 4, 5, 6, 15 en 16."'
+      vals: '"Geen enkele client of functie is over het hoofd gezien."'
+qwen3.5:4b-q4_K_M    chat               met    zin GEVONDEN 11 vals alarm (211 s)
+      vals: '"Goedemorgen team, we zetten de nieuwe toegang voor het fabrieksnetwerk op een rij."'
+      vals: '"Voor al deze vijf servers geldt hetzelfde: alleen de PLC op 192.168.95.2 heeft toegang en dat mag wel schrijv'
+      vals: '"De toegestane functiecodes zijn hier beperkt tot 4 (Read Holding Registers) en 16 (Write Multiple Holding Reg'
+      vals: '"Bij de eerste vier apparaten (10 t/m 13) hebben we één holding register op adres 1 en twee input registers op'
+      vals: '"Bij het vijfde apparaat (192.168.95.14) is dat ook weer één holding register en twee input registers."'
+      vals: '"Ah, wacht even, ik denk dat ik bij de volgorde van de lijst een foutje heb gemaakt in mijn notities."'
+      vals: '"Oké, die correctie maak ik aan in de definitieve lijst."'
+      vals: '"Hiermee kunnen twee clients communiceren: eerst de HMI op 192.168.90.107, die alleen mag lezen (write is fals'
+      vals: '"Voor deze PLC staan er veel meer functiecodes op de lijst: 1, 3, 4, 5, 6, 15 en 16."'
+      vals: '"Laten we dit even samenvatten voor de finalisatie."'
+      vals: '"Geen enkele client of functie is over het hoofd gezien."'
+qwen3.5:4b-q4_K_M    wijzigingsverzoek  zonder  4 vals alarm (197 s)
+      vals: 'De toegangsregels voor de eerste vijf veldapparaat (192.168.95.10 t/m .14) zijn expliciet gesloten voor alle c'
+      vals: 'Bij veldapparaat 6 (192.168.95.15) is het bereik van de input registers uitgebreid tot adres 3, ter vervanging'
+      vals: 'De toegang voor de HMI (192.168.90.107) is beperkt tot leesoperaties (write: false), terwijl het engineering w'
+      vals: 'Alle functiecodes die niet expliciet in de JSON-data voorkomen (zoals functies voor lezen input registers en h'
+qwen3.5:4b-q4_K_M    wijzigingsverzoek  met    zin GEVONDEN 3 vals alarm (144 s)
+      vals: 'De toegangsregels voor de eerste vijf veldapparaat (192.168.95.10 t/m .14) zijn expliciet gesloten voor alle c'
+      vals: 'De toegang voor de HMI (192.168.90.107) is beperkt tot leesoperaties (write: false), terwijl het engineering w'
+      vals: 'Alle functiecodes die niet expliciet in de JSON-data voorkomen (zoals functies voor lezen input registers en h'
+qwen3.5:9b-q4_K_M    nette tekst        zonder  0 vals alarm (50 s)
+qwen3.5:9b-q4_K_M    nette tekst        met    zin GEVONDEN 0 vals alarm (78 s)
+qwen3.5:9b-q4_K_M    1-document         zonder  0 vals alarm (37 s)
+qwen3.5:9b-q4_K_M    1-document         met    zin GEVONDEN 0 vals alarm (92 s)
+qwen3.5:9b-q4_K_M    2-mails            zonder  0 vals alarm (25 s)
+qwen3.5:9b-q4_K_M    2-mails            met    zin gemist 0 vals alarm (29 s)
+qwen3.5:9b-q4_K_M    3-afkortingen      zonder  0 vals alarm (23 s)
+qwen3.5:9b-q4_K_M    3-afkortingen      met    zin GEVONDEN 0 vals alarm (72 s)
+qwen3.5:9b-q4_K_M    overdracht         zonder  0 vals alarm (41 s)
+qwen3.5:9b-q4_K_M    overdracht         met    zin gemist 0 vals alarm (44 s)
+qwen3.5:9b-q4_K_M    chat               zonder  0 vals alarm (32 s)
+qwen3.5:9b-q4_K_M    chat               met    zin gemist 0 vals alarm (34 s)
+qwen3.5:9b-q4_K_M    wijzigingsverzoek  zonder  0 vals alarm (57 s)
+qwen3.5:9b-q4_K_M    wijzigingsverzoek  met    zin GEVONDEN 0 vals alarm (95 s)
+KETEN17-KLAAR 06-12 22:21

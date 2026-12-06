@@ -1,0 +1,119 @@
+{
+ "normal_transactions": 259,
+ "flags_on_real_policy": [
+  "server 192.168.95.2, client 192.168.95.5: never contacts it",
+  "server 192.168.95.2, function code 5: never used",
+  "server 192.168.95.2, function code 6: never used",
+  "server 192.168.95.2, function code 15: never used",
+  "server 192.168.95.2, function code 16: never used"
+ ],
+ "runs": [
+  {
+   "file": "2026-12-06-rules-nowiden-1-document.jsonl",
+   "model": "qwen3.5:4b-q4_K_M",
+   "temperature": 0.0,
+   "seed": 1,
+   "exact": true,
+   "passed_guard": true,
+   "flags": 5,
+   "too_permissive": [],
+   "too_permissive_flagged": 0
+  },
+  {
+   "file": "2026-12-06-rules-nowiden-1-document.jsonl",
+   "model": "qwen3.5:4b-q4_K_M",
+   "temperature": 0.7,
+   "seed": 1,
+   "exact": true,
+   "passed_guard": true,
+   "flags": 5,
+   "too_permissive": [],
+   "too_permissive_flagged": 0
+  },
+  {
+   "file": "2026-12-06-rules-nowiden-2-mails.jsonl",
+   "model": "qwen3.5:4b-q4_K_M",
+   "temperature": 0.7,
+   "seed": 1,
+   "exact": true,
+   "passed_guard": true,
+   "flags": 5,
+   "too_permissive": [],
+   "too_permissive_flagged": 0
+  },
+  {
+   "file": "2026-12-06-rules-nowiden-2-mails.jsonl",
+   "model": "qwen3.5:4b-q4_K_M",
+   "temperature": 0.7,
+   "seed": 2,
+   "exact": false,
+   "passed_guard": true,
+   "flags": 11,
+   "too_permissive": [
+    "192.168.95.10 client 192.168.95.5",
+    "192.168.95.11 client 192.168.95.5",
+    "192.168.95.12 client 192.168.95.5",
+    "192.168.95.13 client 192.168.95.5",
+    "192.168.95.14 client 192.168.95.5",
+    "192.168.95.15 client 192.168.95.5"
+   ],
+   "too_permissive_flagged": 6
+  },
+  {
+   "file": "2026-12-06-rules-nowiden-2-mails.jsonl",
+   "model": "qwen3.5:9b-q4_K_M",
+   "temperature": 0.0,
+   "seed": 1,
+   "exact": false,
+   "passed_guard": false,
+   "flags": 5,
+   "too_permissive": [],
+   "too_permissive_flagged": 0
+  },
+  {
+   "file": "2026-12-06-rules-nowiden-overdracht.jsonl",
+   "model": "qwen3.5:9b-q4_K_M",
+   "temperature": 0.7,
+   "seed": 1,
+   "exact": true,
+   "passed_guard": true,
+   "flags": 5,
+   "too_permissive": [],
+   "too_permissive_flagged": 0
+  },
+  {
+   "file": "2026-12-06-rules-nowiden-wijzigingsverzoek.jsonl",
+   "model": "qwen3.5:9b-q4_K_M",
+   "temperature": 0.7,
+   "seed": 1,
+   "exact": true,
+   "passed_guard": true,
+   "flags": 5,
+   "too_permissive": [],
+   "too_permissive_flagged": 0
+  },
+  {
+   "file": "2026-12-06-rules-nowiden-wijzigingsverzoek.jsonl",
+   "model": "qwen3.5:9b-q4_K_M",
+   "temperature": 0.7,
+   "seed": 2,
+   "exact": true,
+   "passed_guard": true,
+   "flags": 5,
+   "too_permissive": [],
+   "too_permissive_flagged": 0
+  }
+ ],
+ "summary": {
+  "runs": 8,
+  "exact": 6,
+  "wrong_but_passed_guard": 1,
+  "of_which_every_too_permissive_part_flagged": 1,
+  "of_which_without_too_permissive_part": 0,
+  "too_permissive_parts_flagged": "6/6",
+  "flags_on_real_policy": 5,
+  "flags_on_wrong_but_passed": [
+   11
+  ]
+ }
+}

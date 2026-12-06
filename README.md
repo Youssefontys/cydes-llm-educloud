@@ -356,7 +356,8 @@ venv/bin/python -m bench.rules --models qwen3.5:4b-q4_K_M --dataset data/grfics-
 
 Opties van `bench.rules`: `--policy-file data/beleid/2-mails.md` (een eigen beleidstekst in plaats van de nette),
 `--inject plausible` of `command` (een vergiftigde zin in het beleid), `--cite` (een bron uit de tekst bij elke
-client) en `--repair 3` (fouten op de eerste dataset terugkoppelen en het model hoogstens 3 keer laten herstellen).
+client), `--repair 3` (fouten op de eerste dataset terugkoppelen en het model hoogstens 3 keer laten herstellen) en
+`--no-widen` (bij herstel: een bereik niet groter maken dan het normale verkeer gebruikt, alleen om de controle te halen).
 
 Nalezen zonder model, op de runs die er al zijn:
 
@@ -364,6 +365,7 @@ Nalezen zonder model, op de runs die er al zijn:
 python scripts/dekking.py results/2026-12-0*-rules*.jsonl     # welke toestemmingen het normale verkeer nooit gebruikt
 python scripts/stemming.py results/2026-12-04-rules-herstel-*.jsonl   # meerderheid per onderdeel, en wat omstreden is
 python scripts/briefjes_alarm.py --llm qwen3.5:4b-q4_K_M      # herkent een patroon of een tweede AI een briefje in een naam?
+python scripts/zin_alarm.py --models qwen3.5:9b-q4_K_M        # wijst een tweede AI de vervalste zin in het beleid aan?
 ```
 
 ### 9. De uitkomsten bekijken
@@ -551,7 +553,7 @@ Waarom we iets probeerden, en wat dat liet zien: [docs/experimenten.md](docs/exp
 | 2026-12-03 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | grfics-2026-12-03-varied2.json (70) en alle eerdere | `results/2026-12-03-*.jsonl` | `rules` (11/12 exact), `checklist`, `split`, `--lookup`; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-04 | Large Instance (4 CPU, 16 GB) | qwen3.5:2b-q4_K_M, qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-*.jsonl` | foptest (`--inject`), rommelig beleid ([data/beleid/](data/beleid/)), `--cite`, snelheid; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-05 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-rules-herstel-*.jsonl`, `results/2026-12-04-inject-{sanitize,spotlight}.jsonl`, `results/2026-12-05-*.json` | zes ideeën: `--repair`, `--defense`, alarm, stemming, dekking; zie [docs/experimenten.md](docs/experimenten.md) |
-| 2026-12-06 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-06-*` | vergelijken met de vorige versie (`scripts/wijzigingen.py`), beleid door de 9B geschreven ([data/beleid-ai/](data/beleid-ai/)), blinde naleestest ([docs/naleestest/](docs/naleestest/index.html)); zie [docs/experimenten.md](docs/experimenten.md) |
+| 2026-12-06 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-06-*` | vergelijken met de vorige versie (`scripts/wijzigingen.py`), beleid door de 9B geschreven ([data/beleid-ai/](data/beleid-ai/)), blinde naleestest ([docs/naleestest/](docs/naleestest/index.html)), herstel zonder verruimen (`--no-widen`), zin-alarm (`scripts/zin_alarm.py`); zie [docs/experimenten.md](docs/experimenten.md) |
 
 Een proefrun telt niet als meting: die is om te zien dat de keten werkt. Zet bij een meting die telt het JSONL-bestand
 in git (`git add -f results/<naam>.jsonl`) en de tabellen van `bench.report` hieronder.
