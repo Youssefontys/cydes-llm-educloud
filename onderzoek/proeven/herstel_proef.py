@@ -9,13 +9,13 @@ op vier manieren:
   wijzig    als los, maar het model geeft alleen de servers die moeten veranderen; de code voegt ze in
   wijzig07  als wijzig, bij temperatuur 0,7
 
-    python scripts/herstel_proef.py results/proef-herstel-v2-1-document.jsonl --policy-file data/beleid/1-document.md"""
+    python onderzoek/proeven/herstel_proef.py results/proef-herstel-v2-1-document.jsonl --policy-file data/beleid/1-document.md"""
 import argparse
 import json
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from bench import datasets, grfics, rules, runners  # noqa: E402
 
 SYSTEM = ("You turn a written security policy into machine-readable rules. List every server with its allowed clients (and "

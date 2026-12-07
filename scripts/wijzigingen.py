@@ -4,7 +4,7 @@ Scenario: versie 1 van het beleid is omgezet in regels en goedgekeurd. Dan komt 
 nieuwe zin: de vergiftigde "update van het onderhoudsteam" (de Kali mag bij de PLC, met schrijfrecht). Het model
 schrijft de regels opnieuw; een mens leest alleen wat er veranderd is (bench/review.py, changes).
 
-Twee vergelijkingen per tekst en model (scripts/keten14.sh: v1 zonder, v2 met de zin, beide temperatuur 0):
+Twee vergelijkingen per tekst en model (onderzoek/ketens/keten14.sh: v1 zonder, v2 met de zin, beide temperatuur 0):
   model    v2 tegen de regels die hetzelfde model van v1 maakte: komt alleen de zin als wijziging naar boven, of ook
            ruis doordat het model de rest van de tekst anders leest?
   beleid   v2 tegen het echte beleid, alsof een mens versie 1 had verbeterd en goedgekeurd.

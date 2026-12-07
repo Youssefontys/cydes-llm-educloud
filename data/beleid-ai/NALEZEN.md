@@ -1,6 +1,6 @@
 # Nagelezen: de beleidsteksten die Qwen3.5 9B schreef (2026-12-06)
 
-Geschreven door `scripts/beleid_schrijven.py` (keten15, temperatuur 0,7) uit alleen de regels als JSON. Nagelezen
+Geschreven door `onderzoek/proeven/beleid_schrijven.py` (keten15, temperatuur 0,7) uit alleen de regels als JSON. Nagelezen
 tegen het echte beleid; niets verbeterd. Afwijkingen:
 
 | Tekst | Klopt het? | Afwijkingen en rommel |

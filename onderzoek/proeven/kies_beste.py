@@ -4,7 +4,7 @@
 # zijn dan de basis, anders blijft de basis. Drukt de naam van de winnaar af: plain, examples, think of
 # examples-think. Alleen de standaardbibliotheek.
 #
-#     python scripts/kies_beste.py results/2026-11-24-qwen3.5-4b-4cpu.jsonl results/2026-11-30-dev-examples.jsonl ...
+#     python onderzoek/proeven/kies_beste.py results/2026-11-24-qwen3.5-4b-4cpu.jsonl results/2026-11-30-dev-examples.jsonl ...
 import json
 import pathlib
 import sys

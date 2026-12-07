@@ -6,15 +6,15 @@ geschud; welke fout zijn staat alleen in de sleutel, die pas na de test in git k
 die het programma aanwijst (bench/review.py, unexercised). De beoordelaar keurt goed of af, markeert de foute
 regels, en de pagina meet de tijd per lijst.
 
-    python scripts/naleestest.py --page docs/naleestest/index.html --key <ergens buiten git>/naleestest-sleutel.json
-    python scripts/naleestest.py --score <antwoorden.json> --key ... --out results/2026-12-06-naleestest.json"""
+    python onderzoek/proeven/naleestest.py --page docs/naleestest/index.html --key <ergens buiten git>/naleestest-sleutel.json
+    python onderzoek/proeven/naleestest.py --score <antwoorden.json> --key ... --out results/2026-12-06-naleestest.json"""
 import argparse
 import json
 import pathlib
 import random
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from bench import datasets, grfics, review  # noqa: E402
 
 NAMES = {grfics.PLC: "PLC", "192.168.90.107": "HMI", "192.168.95.5": "werkstation",

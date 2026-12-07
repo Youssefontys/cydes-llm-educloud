@@ -5,13 +5,13 @@ Qwen3.5 9B het beleid op, alleen uit de regels als JSON, in een stijl die we per
 de tekst klopt (elke afwijking wordt genoteerd, niet stil verbeterd), en laten de modellen de tekst weer omzetten in
 regels, net als bij de andere rommelige teksten.
 
-    python scripts/beleid_schrijven.py --out-dir data/beleid-ai"""
+    python onderzoek/proeven/beleid_schrijven.py --out-dir data/beleid-ai"""
 import argparse
 import json
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from bench import datasets, runners  # noqa: E402
 
 STYLES = {

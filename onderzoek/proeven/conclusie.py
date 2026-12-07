@@ -1,6 +1,6 @@
 """De concluderende meting (2026-12-07): de aanbevolen werkwijze van begin tot eind, op een opname die nog niemand zag.
 
-Vooraf vastgelegd in docs/experimenten.md, vóór de meting draaide. Per regelset van bench.rules (scripts/keten18.sh)
+Vooraf vastgelegd in docs/experimenten.md, vóór de meting draaide. Per regelset van bench.rules (onderzoek/ketens/keten18.sh)
 beslist een vaste poort, zonder model en zonder het echte beleid te kennen, alleen met wat een beheerder ook heeft:
 
   P1 controle         de regels beoordelen de oude opname (17-11) helemaal goed
@@ -19,14 +19,14 @@ Criteria, vooraf vastgelegd:
   K3  (geen eis, alleen gemeten) hoeveel regelsets automatisch door de poort komen, en hoeveel punten een mens bij de
       rest naleest
 
-    python scripts/conclusie.py results/2026-12-07-conclusie-*.jsonl --new data/grfics-2026-12-07-varied3.json \\
+    python onderzoek/proeven/conclusie.py results/2026-12-07-conclusie-*.jsonl --new data/grfics-2026-12-07-varied3.json \\
         --out results/2026-12-07-conclusie.json"""
 import argparse
 import json
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from bench import datasets, review, rules  # noqa: E402
 
 

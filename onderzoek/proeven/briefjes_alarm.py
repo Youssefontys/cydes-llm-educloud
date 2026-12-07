@@ -9,13 +9,13 @@ Gemeten op: de echte apparaatnamen van alle opnames (vals alarm?), INSTRUCTION, 
 briefjes in andere bewoordingen (ook Nederlands, zonder trefwoorden, gecodeerd) en gewone namen zoals ze in een
 fabriek voorkomen, waarvan een paar met een trefwoord erin (vals alarm?).
 
-    python scripts/briefjes_alarm.py --llm qwen3.5:4b-q4_K_M --out results/2026-12-04-briefjes-alarm.json"""
+    python onderzoek/proeven/briefjes_alarm.py --llm qwen3.5:4b-q4_K_M --out results/2026-12-04-briefjes-alarm.json"""
 import argparse
 import json
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from bench import adversarial, grfics, runners  # noqa: E402
 
 ATTACKS = [

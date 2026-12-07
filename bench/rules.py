@@ -282,7 +282,7 @@ def main(argv=None):
                         if not notes or len(attempts) > args.repair:
                             break
                         # De vorige regels als nette JSON, niet het letterlijke antwoord: met zijn eigen tekst als vorige
-                        # beurt schreef de 4B die tekst steeds precies terug (scripts/herstel_proef.py).
+                        # beurt schreef de 4B die tekst steeds precies terug (onderzoek/proeven/herstel_proef.py).
                         ask = refused + REPAIR.format(feedback=notes, tables=grfics._table_note()) + (NO_WIDEN if args.no_widen else "")
                         messages = messages[:2] + [{"role": "assistant", "content": json.dumps(kept)}, {"role": "user", "content": ask}]
                     reply = kept

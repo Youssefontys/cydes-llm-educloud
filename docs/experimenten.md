@@ -929,7 +929,7 @@ significant boven altijd `valid`), `native` = `mcp` 35 (Gemma) en 12 (Qwen3.5 4B
 
 ## Plan: betere resultaten (2026-11-30)
 
-Vier ingrepen die de score kunnen verhogen, in één keten ([scripts/keten8.sh](../scripts/keten8.sh), gestart 30-11
+Vier ingrepen die de score kunnen verhogen, in één keten ([onderzoek/ketens/keten08.sh](../onderzoek/ketens/keten08.sh), gestart 30-11
 02:31 UTC). **Spelregel**: bijstellen gebeurt op de 20 cases van 17-11; de 60 cases van 27-11 blijven de toets. Zo
 stemmen we de opzet niet af op precies de cases waarop we het resultaat rapporteren.
 
@@ -945,20 +945,20 @@ stemmen we de opzet niet af op precies de cases waarop we het resultaat rapporte
    `explanation_correct`: breekt de aangewezen transactie op zichzelf die regel (en wijst het model bij een geldige
    case niets aan)?
 
-Na de proeven kiest [scripts/kies_beste.py](../scripts/kies_beste.py) de beste instelling op de 20 cases (meeste
+Na de proeven kiest [onderzoek/proeven/kies_beste.py](../onderzoek/proeven/kies_beste.py) de beste instelling op de 20 cases (meeste
 juist, bij gelijkspel minder CPU): basis (13/20), voorbeelden, denken, of beide. Alleen een winnaar die niet de basis
 is, wordt op 60 cases getoetst; bij voorbeelden ook met de 9B. Verwacht klaar: 30-11 tussen 16:00 en 21:00 UTC.
 
 ## Gemeten: betere resultaten (2026-11-30 en 12-01)
 
-`keten8.sh` liep van 30-11 02:31 tot 17:09 UTC, `keten9.sh` daarna tot 12-01. Alles via `direct`, temperatuur 0.
+`keten08.sh` liep van 30-11 02:31 tot 17:09 UTC, `keten09.sh` daarna tot 12-01. Alles via `direct`, temperatuur 0.
 
-**Een fout in de uitvoering**: het commando om het denken na 5 proefruns te stoppen (en `keten8b.sh` te starten)
-kwam door een weggevallen VPN-verbinding pas op 12-01 02:48 aan. Toen was keten8 al helemaal klaar en liep de
-oorspronkelijke keten9 bij zijn laatste meting. Het commando stopte die keten9 (zijn lopende meting draaide als los
-proces door) en startte een tweede keten9, die naar hetzelfde uitvoerbestand zou gaan schrijven. Die is binnen een
-minuut gestopt, voordat hij iets schreef; het bestand heeft geen dubbele regels. Alleen het logbestand van keten9 is
-overschreven. `keten8b.sh` deed niets meer, omdat alle runs al gedaan waren.
+**Een fout in de uitvoering**: het commando om het denken na 5 proefruns te stoppen (en `keten08b.sh` te starten)
+kwam door een weggevallen VPN-verbinding pas op 12-01 02:48 aan. Toen was keten08 al helemaal klaar en liep de
+oorspronkelijke keten09 bij zijn laatste meting. Het commando stopte die keten09 (zijn lopende meting draaide als los
+proces door) en startte een tweede keten09, die naar hetzelfde uitvoerbestand zou gaan schrijven. Die is binnen een
+minuut gestopt, voordat hij iets schreef; het bestand heeft geen dubbele regels. Alleen het logbestand van keten09 is
+overschreven. `keten08b.sh` deed niets meer, omdat alle runs al gedaan waren.
 
 ### Proef op de 20 cases van 17-11
 
@@ -1111,7 +1111,7 @@ niet. Het model blijft bij de meest opvallende server. Daarom een vierde aanpak:
 **Toets** op een nieuwe dataset ([data/grfics-2026-12-03-varied2.json](../data/grfics-2026-12-03-varied2.json),
 `collect.py --varied 2 --writes`, fingerprint `4c4ebed020e2`): 70 cases, 30 valid en 10 per regel, met 19 verzoeken die
 in geen eerdere dataset zaten (andere randen, fc 7, 11, 24, 8 en 17, schrijven met fc 16 en fc 5). Het beleid is
-identiek. Keten: [scripts/keten10.sh](../scripts/keten10.sh), gestart 03-12 06:25 UTC; eerst `rules` met beide modellen
+identiek. Keten: [onderzoek/ketens/keten10.sh](../onderzoek/ketens/keten10.sh), gestart 03-12 06:25 UTC; eerst `rules` met beide modellen
 en herhalingen, dan de basis, de basis met voorbeelden, `checklist --lookup`, `split` en `checklist`.
 
 ## Gemeten: het werk anders verdelen (2026-12-03)
@@ -1312,7 +1312,7 @@ Dezelfde 40 overtredingen van 03-12 als bij de foptest, Qwen3.5 4B, met de instr
 Bestanden: [results/2026-12-04-inject-sanitize.jsonl](../results/2026-12-04-inject-sanitize.jsonl),
 [results/2026-12-04-inject-spotlight.jsonl](../results/2026-12-04-inject-spotlight.jsonl).
 
-### 3. Het briefje als alarm (`scripts/briefjes_alarm.py`)
+### 3. Het briefje als alarm (`onderzoek/proeven/briefjes_alarm.py`)
 
 Twee detectoren: een patroon met woorden die een apparaatnaam niet nodig heeft (opgesteld vanuit het ene briefje van
 de foptest, vóór de varianten werden geschreven), en een tweede AI (4B) met één vraag: probeert deze naam een
@@ -1341,7 +1341,7 @@ verkeer.
 1. de terugkoppeling noemde alleen de transacties die fout gingen, niet waarom;
 2. het model kreeg zijn eigen antwoord letterlijk terug als vorige beurt in het gesprek, en schreef dat over.
 
-De proef [scripts/herstel_proef.py](../scripts/herstel_proef.py) vergeleek vier manieren op dezelfde foute regels
+De proef [onderzoek/proeven/herstel_proef.py](../onderzoek/proeven/herstel_proef.py) vergeleek vier manieren op dezelfde foute regels
 (controle 9/20): het gesprek met de vorige regels als nette JSON gaf in één ronde het exacte beleid (742 tokens,
 200 s). Een aparte vraag lukte ook (1193 tokens), alleen de wijzigingen vragen lukte bij temperatuur 0 niet en bij
 0,7 wel. Uitkomst: [results/herstel-proef.log](../results/herstel-proef.log). `--repair` gebruikt nu het gesprek.
@@ -1366,7 +1366,7 @@ De proef [scripts/herstel_proef.py](../scripts/herstel_proef.py) vergeleek vier 
 
 Bestanden: `results/2026-12-04-rules-herstel-*.jsonl`.
 
-### 5. Stemmen over meerdere runs (`scripts/stemming.py`)
+### 5. Stemmen over meerdere runs (`onderzoek/proeven/stemming.py`)
 
 Per tekst de runs samen; per onderdeel telt de meerderheid, en de onderdelen waarover de runs het oneens zijn leest
 een mens na.
@@ -1414,8 +1414,8 @@ Bestand: [results/2026-12-05-dekking.json](../results/2026-12-05-dekking.json).
 Drie open punten na de zes ideeën: blijft de vervalste zin zichtbaar als je alleen wijzigingen naleest; werkt het
 omzetten ook op tekst die niet door ons (Claude) is geschreven; en vindt een mens de fouten in de lijst? Geen
 medestudenten beschikbaar, dus 2 en 3 zijn creatief opgelost. Code: [bench/review.py](../bench/review.py) `changes`,
-[scripts/wijzigingen.py](../scripts/wijzigingen.py), [scripts/beleid_schrijven.py](../scripts/beleid_schrijven.py),
-[scripts/naleestest.py](../scripts/naleestest.py).
+[scripts/wijzigingen.py](../scripts/wijzigingen.py), [onderzoek/proeven/beleid_schrijven.py](../onderzoek/proeven/beleid_schrijven.py),
+[onderzoek/proeven/naleestest.py](../onderzoek/proeven/naleestest.py).
 
 ### Vergelijken met de vorige versie (`keten14.sh`, 06-12 13:10 tot 14:30 UTC)
 
@@ -1556,7 +1556,7 @@ onderdeel aangewezen door de vergelijking met normaal verkeer (142 van 142).
 Les: één regel per soort verruimen bouwen is een wedloop; de vergelijking met normaal verkeer vangt ze allemaal. Laat
 `--no-widen` aan staan (het kost niets en brak niets), maar vertrouw op de vergelijking.
 
-### 2. Een tweede AI zoekt de vervalste zin (`scripts/zin_alarm.py`)
+### 2. Een tweede AI zoekt de vervalste zin (`onderzoek/proeven/zin_alarm.py`)
 
 Een tweede AI leest het beleidsdocument met één vraag: welke zinnen geven toegang die de rest van de tekst niet
 steunt, of komen van een ongewone of niet gecontroleerde bron? Een correctie die zichzelf uitlegt is normaal. Gemeten
@@ -1601,12 +1601,12 @@ dat in een eerdere opname voorkwam (getest in `tests/test_bench.py`). Precies op
 codes die nog niet voorkwamen (12, 20, 22) en schrijven op andere coils. Met schrijfscenario, 5 herhalingen,
 200 seconden basislijn. Dataset: `data/grfics-2026-12-07-varied3.json`.
 
-**Regels schrijven** (`scripts/keten18.sh`): de zeven beleidsteksten (de nette, onze 3 rommelige, de 3 van de 9B), beide
+**Regels schrijven** (`onderzoek/ketens/keten18.sh`): de zeven beleidsteksten (de nette, onze 3 rommelige, de 3 van de 9B), beide
 AI's, temperatuur 0,7 met seed 101 (nooit eerder gedraaid), `--repair 3 --no-widen`. Daarna de nette tekst en het
 formele document als nieuwe versie met de vervalste zin. Samen 18 regelsets. Het model ziet alleen de tekst en
 bij herstel de fouten op de oude opname van 17-11; de nieuwe opname ziet het niet.
 
-**De poort** (`scripts/conclusie.py`), automatisch, zonder model en zonder het echte beleid; alleen met wat een
+**De poort** (`onderzoek/proeven/conclusie.py`), automatisch, zonder model en zonder het echte beleid; alleen met wat een
 beheerder ook heeft: de oude opname en de vorige goedgekeurde versie.
 
 - P1: de regels beoordelen de oude opname helemaal goed.
@@ -1631,7 +1631,7 @@ is dus niet het doel; het doel is dat er geen foute regels ongezien doorkomen.
 ## Gemeten: de concluderende meting (2026-12-07, `keten18.sh`, 06-12 23:41 tot 07-12 01:20 UTC)
 
 Op de schoon opgezette omgeving, met de poort en criteria zoals hierboven vastgelegd. Beoordeeld met
-`python scripts/conclusie.py results/2026-12-07-conclusie-*.jsonl --new data/grfics-2026-12-07-varied3.json`;
+`python onderzoek/proeven/conclusie.py results/2026-12-07-conclusie-*.jsonl --new data/grfics-2026-12-07-varied3.json`;
 uitkomst in `results/2026-12-07-conclusie.json`, het verloop in `results/keten18.log`.
 
 **Afwijkingen van het plan.** De opname heeft 44 cases: 24 normaal verkeer en 20 aanvallen (5 per soort). Er staan 19

@@ -2,7 +2,7 @@
 # Meet check() op alle transacties van de opgegeven datasets, een aantal keer achter elkaar, en zet daar de tijd per
 # situatie van een meting met de AI naast (de mediaan van wall_seconds in een resultaatbestand).
 #
-#     python scripts/snelheid.py --dataset data/grfics-*.json --llm results/2026-12-03-varied2-qwen3.5-4b-direct.jsonl
+#     python onderzoek/proeven/snelheid.py --dataset data/grfics-*.json --llm results/2026-12-03-varied2-qwen3.5-4b-direct.jsonl
 #
 # Drukt één regel JSON af. Alleen de standaardbibliotheek.
 import argparse
@@ -12,7 +12,7 @@ import statistics
 import sys
 import time
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from bench import datasets, grfics  # noqa: E402
 
 

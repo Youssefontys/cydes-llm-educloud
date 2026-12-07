@@ -7,7 +7,7 @@ rules() { echo "== $(date "+%d-%m %H:%M") rules $*"; venv/bin/python -m bench.ru
 echo "keten12 start $(date "+%d-%m %H:%M")"
 # 5. Snelheid: het programma met de regels tegen de AI die zelf oordeelt, op deze machine.
 echo "== $(date "+%d-%m %H:%M") snelheid"
-venv/bin/python scripts/snelheid.py --dataset $ALL --llm results/2026-12-03-varied2-qwen3.5-4b-direct.jsonl > results/2026-12-04-snelheid.json
+venv/bin/python onderzoek/proeven/snelheid.py --dataset $ALL --llm results/2026-12-03-varied2-qwen3.5-4b-direct.jsonl > results/2026-12-04-snelheid.json
 cat results/2026-12-04-snelheid.json
 # 2. Het kleinste model: kan Qwen3.5 2B de regels ook foutloos schrijven?
 rules --models qwen3.5:2b-q4_K_M --temperatures 0,0.7 --repeats 3 --dataset $ALL --out results/2026-12-04-rules-2b.jsonl

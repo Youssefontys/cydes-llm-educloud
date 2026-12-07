@@ -3,7 +3,7 @@
 # De aanbevolen werkwijze: de AI schrijft de regels uit elk van de zeven beleidsteksten, met herstel dat niet mag
 # verruimen; beide AI's, temperatuur 0,7, seed 101 (nooit eerder gedraaid). Daarna twee teksten als nieuwe versie met
 # de vervalste zin. De nieuwe opname (VARIED3) staat als laatste dataset erbij; het model ziet alleen de eerste.
-# Beoordelen: scripts/conclusie.py, lokaal.
+# Beoordelen: onderzoek/proeven/conclusie.py, lokaal.
 cd /opt/cydes
 NEW=data/grfics-2026-12-07-varied3.json
 ALL="data/grfics-2026-11-17.json data/grfics-2026-11-27.json data/grfics-2026-11-30-varied.json data/grfics-2026-12-03-varied2.json $NEW"

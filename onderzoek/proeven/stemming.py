@@ -5,14 +5,14 @@ telt de meerderheid (bench/review.py, vote); de onderdelen waarover de runs het 
 is de meerderheid precies het beleid, slaagt hij voor de controle, hoeveel onderdelen zijn omstreden, en staat elke
 fout van de meerderheid tussen de omstreden onderdelen (zodat de mens hem ziet)? Geen model nodig.
 
-    python scripts/stemming.py results/2026-12-04-rules-rommelig-*.jsonl --out results/2026-12-04-stemming.json"""
+    python onderzoek/proeven/stemming.py results/2026-12-04-rules-rommelig-*.jsonl --out results/2026-12-04-stemming.json"""
 import argparse
 import collections
 import json
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from bench import datasets, review, rules as rules_module  # noqa: E402
 
 

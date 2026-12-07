@@ -1,6 +1,6 @@
 #!/bin/bash
 # Zes ideeën na de foptest, deel 2 (2026-12-04): het briefje in het verkeer tegenhouden, en correcter uit rommelige
-# tekst. Idee 5 (stemmen) en 6 (vergelijken met normaal verkeer) hebben geen model nodig: scripts/stemming.py en
+# tekst. Idee 5 (stemmen) en 6 (vergelijken met normaal verkeer) hebben geen model nodig: onderzoek/proeven/stemming.py en
 # scripts/dekking.py draaien op deze en eerdere uitkomsten.
 cd /opt/cydes
 ALL="data/grfics-2026-11-17.json data/grfics-2026-11-27.json data/grfics-2026-11-30-varied.json data/grfics-2026-12-03-varied2.json"

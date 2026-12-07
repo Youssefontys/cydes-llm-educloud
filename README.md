@@ -26,8 +26,22 @@ daarmee zijn alle 220 cases van de vier datasets goed; laat je het model zelf co
 checklist of in vragen per regel, dan scoort het onder altijd `valid`. Zie
 [docs/experimenten.md](docs/experimenten.md).
 
+## Waar staat wat
+
+| | Map | Voor wie | Wat |
+|---|---|---|---|
+| 1 | `bench/` | iedereen | De kern: verkeer omzetten, de AI laten oordelen of regels laten schrijven, het programma dat controleert, nalezen |
+| 2 | `scripts/` | gebruiker | `deployment.py` (neerzetten, opnemen, meten, afbreken); `dekking.py` en `wijzigingen.py` om regels na te lezen |
+| 3 | `terraform/` | gebruiker | De VM's en het netwerk op Educloud |
+| 4 | `data/` | iedereen | De opnames als datasets, en het beleid als nette en als rommelige tekst |
+| 5 | `tests/` | iedereen | Tests zonder echt model en zonder GRFICS |
+| 6 | `onderzoek/` | assessor | De ketens en proeven van dit onderzoek, met per hoofdstuk van het verslag wat er draaide: [onderzoek/README.md](onderzoek/README.md) |
+| 7 | `results/` | assessor | De uitkomsten van de metingen die tellen |
+| 8 | `docs/` | assessor | Het logboek ([experimenten.md](docs/experimenten.md)), de methode per dataset en de naleestest |
+
 ## Inhoud
 
+- [Waar staat wat](#waar-staat-wat)
 - [De taak: Modbus-verkeer bij de PLC toetsen aan een beleid](#de-taak-modbus-verkeer-bij-de-plc-toetsen-aan-een-beleid)
 - [Dezelfde tools, vijf manieren](#dezelfde-tools-vijf-manieren)
 - [Wat er gemeten wordt](#wat-er-gemeten-wordt)
@@ -333,7 +347,7 @@ setsid nohup venv/bin/python -m bench.run --models qwen3.5:4b-q4_K_M --variants 
 
 Je kunt daarna uitloggen en de VPN uitzetten; de meting loopt door. Kijk later met `tail results/mijn-meting.log` en
 haal het resultaat op met `scp -i ~/.ssh/id_ed25519 ubuntu@<adres>:/opt/cydes/results/mijn-meting.jsonl results/`.
-De ketens die voor dit onderzoek liepen, staan in `scripts/keten*.sh`.
+De ketens die voor dit onderzoek liepen, staan in `onderzoek/ketens/` (zie [onderzoek/README.md](onderzoek/README.md)).
 
 Opties van `bench.run` die `bench` niet vraagt:
 
@@ -363,17 +377,23 @@ Nalezen zonder model, op de runs die er al zijn:
 
 ```bash
 python scripts/dekking.py results/2026-12-0*-rules*.jsonl     # welke toestemmingen het normale verkeer nooit gebruikt
-python scripts/stemming.py results/2026-12-04-rules-herstel-*.jsonl   # meerderheid per onderdeel, en wat omstreden is
-python scripts/briefjes_alarm.py --llm qwen3.5:4b-q4_K_M      # herkent een patroon of een tweede AI een briefje in een naam?
-python scripts/zin_alarm.py --models qwen3.5:9b-q4_K_M        # wijst een tweede AI de vervalste zin in het beleid aan?
+python scripts/wijzigingen.py results/2026-12-06-wijziging-*-v1.jsonl   # wat er veranderd is ten opzichte van de vorige versie
 ```
 
-De concluderende meting (`scripts/keten18.sh` op de VM) beoordeel je met een vaste poort: controle op de oude opname,
+De proeven van dit onderzoek (in [onderzoek/](onderzoek/README.md)):
+
+```bash
+python onderzoek/proeven/stemming.py results/2026-12-04-rules-herstel-*.jsonl   # meerderheid per onderdeel, en wat omstreden is
+python onderzoek/proeven/briefjes_alarm.py --llm qwen3.5:4b-q4_K_M      # herkent een patroon of een tweede AI een briefje in een naam?
+python onderzoek/proeven/zin_alarm.py --models qwen3.5:9b-q4_K_M        # wijst een tweede AI de vervalste zin in het beleid aan?
+```
+
+De concluderende meting (`onderzoek/ketens/keten18.sh` op de VM) beoordeel je met een vaste poort: controle op de oude opname,
 dezelfde dekking als de vorige goedgekeurde versie en, bij een nieuwe versie, geen wijzigingen. Wat er niet door komt,
 gaat naar een mens.
 
 ```bash
-python scripts/conclusie.py results/2026-12-07-conclusie-*.jsonl --new data/grfics-2026-12-07-varied3.json
+python onderzoek/proeven/conclusie.py results/2026-12-07-conclusie-*.jsonl --new data/grfics-2026-12-07-varied3.json
 ```
 
 ### 9. De uitkomsten bekijken
@@ -513,6 +533,10 @@ python -m bench.report results/mijn-meting.jsonl
 | `docs/methodologie.md` | Hoe elke dataset is gemaakt: echte opname versus synthetisch, stap voor stap |
 | `tests/test_bench.py` | Tests zonder echt model en zonder GRFICS |
 | `scripts/deployment.py` | Neerzetten, opnemen, de benchmark draaien en afbreken; de opdrachten staan in `deploy.py`, `run_data.py`, `run_bench.py` en `undo.py` |
+| `scripts/dekking.py`, `scripts/wijzigingen.py` | Regels nalezen: wat het normale verkeer nooit gebruikt, en wat er veranderd is ten opzichte van de vorige versie |
+| `onderzoek/` | De ketens (`ketens/keten08.sh` t/m `keten18.sh`) en proeven van dit onderzoek; zie [onderzoek/README.md](onderzoek/README.md) |
+| `data/beleid-ai/` | Hetzelfde beleid, geschreven door Qwen3.5 9B |
+| `docs/experimenten.md` | Het logboek: waarom we iets probeerden, en wat dat liet zien |
 | `terraform/` | Het netwerk en de VM's op Educloud; `bootstrap-openllm.sh` zet Ollama en de benchmark op de VM |
 | `requirements.txt` | Alleen `mcp`, vast op een versie; de rest is de standaardbibliotheek |
 
@@ -561,8 +585,8 @@ Waarom we iets probeerden, en wat dat liet zien: [docs/experimenten.md](docs/exp
 | 2026-12-03 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | grfics-2026-12-03-varied2.json (70) en alle eerdere | `results/2026-12-03-*.jsonl` | `rules` (11/12 exact), `checklist`, `split`, `--lookup`; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-04 | Large Instance (4 CPU, 16 GB) | qwen3.5:2b-q4_K_M, qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-*.jsonl` | foptest (`--inject`), rommelig beleid ([data/beleid/](data/beleid/)), `--cite`, snelheid; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-05 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-rules-herstel-*.jsonl`, `results/2026-12-04-inject-{sanitize,spotlight}.jsonl`, `results/2026-12-05-*.json` | zes ideeën: `--repair`, `--defense`, alarm, stemming, dekking; zie [docs/experimenten.md](docs/experimenten.md) |
-| 2026-12-06 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-06-*` | vergelijken met de vorige versie (`scripts/wijzigingen.py`), beleid door de 9B geschreven ([data/beleid-ai/](data/beleid-ai/)), blinde naleestest ([docs/naleestest/](docs/naleestest/index.html)), herstel zonder verruimen (`--no-widen`), zin-alarm (`scripts/zin_alarm.py`); zie [docs/experimenten.md](docs/experimenten.md) |
-| 2026-12-07 | Large Instance (4 CPU, 16 GB), schoon opgezet | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier + grfics-2026-12-07-varied3.json (44) | `results/2026-12-07-conclusie*` | concluderende meting met vaste poort (`scripts/conclusie.py`, `scripts/keten18.sh`): 11 van 18 automatisch goedgekeurd, 0 fout goedgekeurd; zie [docs/experimenten.md](docs/experimenten.md) |
+| 2026-12-06 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-06-*` | vergelijken met de vorige versie (`scripts/wijzigingen.py`), beleid door de 9B geschreven ([data/beleid-ai/](data/beleid-ai/)), blinde naleestest ([docs/naleestest/](docs/naleestest/index.html)), herstel zonder verruimen (`--no-widen`), zin-alarm (`onderzoek/proeven/zin_alarm.py`); zie [docs/experimenten.md](docs/experimenten.md) |
+| 2026-12-07 | Large Instance (4 CPU, 16 GB), schoon opgezet | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier + grfics-2026-12-07-varied3.json (44) | `results/2026-12-07-conclusie*` | concluderende meting met vaste poort (`onderzoek/proeven/conclusie.py`, `onderzoek/ketens/keten18.sh`): 11 van 18 automatisch goedgekeurd, 0 fout goedgekeurd; zie [docs/experimenten.md](docs/experimenten.md) |
 
 Een proefrun telt niet als meting: die is om te zien dat de keten werkt. Zet bij een meting die telt het JSONL-bestand
 in git (`git add -f results/<naam>.jsonl`) en de tabellen van `bench.report` hieronder.
