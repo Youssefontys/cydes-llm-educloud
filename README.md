@@ -368,6 +368,14 @@ python scripts/briefjes_alarm.py --llm qwen3.5:4b-q4_K_M      # herkent een patr
 python scripts/zin_alarm.py --models qwen3.5:9b-q4_K_M        # wijst een tweede AI de vervalste zin in het beleid aan?
 ```
 
+De concluderende meting (`scripts/keten18.sh` op de VM) beoordeel je met een vaste poort: controle op de oude opname,
+dezelfde dekking als de vorige goedgekeurde versie en, bij een nieuwe versie, geen wijzigingen. Wat er niet door komt,
+gaat naar een mens.
+
+```bash
+python scripts/conclusie.py results/2026-12-07-conclusie-*.jsonl --new data/grfics-2026-12-07-varied3.json
+```
+
 ### 9. De uitkomsten bekijken
 
 ```bash
@@ -554,6 +562,7 @@ Waarom we iets probeerden, en wat dat liet zien: [docs/experimenten.md](docs/exp
 | 2026-12-04 | Large Instance (4 CPU, 16 GB) | qwen3.5:2b-q4_K_M, qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-*.jsonl` | foptest (`--inject`), rommelig beleid ([data/beleid/](data/beleid/)), `--cite`, snelheid; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-05 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-04-rules-herstel-*.jsonl`, `results/2026-12-04-inject-{sanitize,spotlight}.jsonl`, `results/2026-12-05-*.json` | zes ideeën: `--repair`, `--defense`, alarm, stemming, dekking; zie [docs/experimenten.md](docs/experimenten.md) |
 | 2026-12-06 | Large Instance (4 CPU, 16 GB) | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier | `results/2026-12-06-*` | vergelijken met de vorige versie (`scripts/wijzigingen.py`), beleid door de 9B geschreven ([data/beleid-ai/](data/beleid-ai/)), blinde naleestest ([docs/naleestest/](docs/naleestest/index.html)), herstel zonder verruimen (`--no-widen`), zin-alarm (`scripts/zin_alarm.py`); zie [docs/experimenten.md](docs/experimenten.md) |
+| 2026-12-07 | Large Instance (4 CPU, 16 GB), schoon opgezet | qwen3.5:4b-q4_K_M, qwen3.5:9b-q4_K_M | alle vier + grfics-2026-12-07-varied3.json (44) | `results/2026-12-07-conclusie*` | concluderende meting met vaste poort (`scripts/conclusie.py`, `scripts/keten18.sh`): 11 van 18 automatisch goedgekeurd, 0 fout goedgekeurd; zie [docs/experimenten.md](docs/experimenten.md) |
 
 Een proefrun telt niet als meting: die is om te zien dat de keten werkt. Zet bij een meting die telt het JSONL-bestand
 in git (`git add -f results/<naam>.jsonl`) en de tabellen van `bench.report` hieronder.
