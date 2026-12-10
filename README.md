@@ -7,24 +7,22 @@ Groepsproject, Fontys ICT semester 6 (Cyber Security Advanced). Deze repo is de 
 Beperkte middelen is hier Fontys Educloud: een VM zonder GPU, met een paar CPU's en een paar GB geheugen. De modellen
 draaien lokaal in Ollama. Het bewijs komt uit GRFICSv3, een nagebootste fabriek met een PLC.
 
-| Deelvraag | Variant in de benchmark |
-|---|---|
-| 0. Referentie: wat doet het model zonder tools? | `direct`: al het bewijs in de prompt, één antwoord |
-| 1. Hoe goed doet één agent de taak, met function calling? | `manual` (variant A): de tools als tekst, het model antwoordt met JSON |
-| 2. Maakt MCP het beter? | `mcp` (variant B): dezelfde tools via een MCP-server. `native` is de tussenstap |
-| 3. Maken meerdere agents het beter? | `multi` (variant C): een analist en een reviewer |
+| Deelvraag | Variant in de benchmark | Uitkomst (60 cases, 2026-11-27/28) |
+|---|---|---|
+| 0. Referentie: wat doet het model zonder tools? | `direct`: al het bewijs in de prompt, één antwoord | **Het best**: Qwen3.5 4B 44/60 (73%) |
+| 1. Hoe goed doet één agent de taak, met function calling? | `manual` (variant A): de tools als tekst, het model antwoordt met JSON | Even goed: 42/60 (70%), maar duurder en minder stabiel |
+| 2. Maakt MCP het beter? | `mcp` (variant B): dezelfde tools via een MCP-server. `native` is de tussenstap | Nee: per case hetzelfde oordeel als `native` (Gemma 4 E2B 35/60, Qwen3.5 4B 12/60) |
+| 3. Maken meerdere agents het beter? | `multi` (variant C): een analist en een reviewer | Nee: Gemma 4 E2B 32/60, niet beter dan altijd `valid` (30/60) |
 
-**Status:** de benchmark draait op Educloud, op een dataset uit GRFICS van 2026-11-17. De metingen die tellen staan
-onder [Metingen](#metingen), met datum. De hoofdmeting (2026-11-27, 60 cases): Qwen3.5 4B haalt via `direct` 44/60 en via
-`manual` 42/60, beide significant beter dan altijd `valid` (30/60) en onderling gelijk. Gemma 4 E2B via `multi`, op 20
-cases nog de beste, komt op 32/60 en is niet beter dan altijd `valid`. `native` en `mcp` geven op 60 cases per case precies hetzelfde oordeel (Gemma 35/60, Qwen3.5 4B 12/60):
-MCP voegt niets toe en kost bijna niets. Pogingen tot betere resultaten (2026-11-30): op een nieuwe, gevarieerde
-dataset (70 cases, andere verzoeken per regel) haalt Qwen3.5 4B met voorbeelden in de prompt 47/70; Qwen3.5 9B met
-voorbeelden haalde op de oude 60 cases 49/60, maar op de gevarieerde dataset 40/70. Wat wel werkt (2026-12-03): het
-model zet het beleid, als tekst, om in regels die de code toepast. Qwen3.5 4B deed dat 6 van de 6 keer foutloos, en
-daarmee zijn alle 220 cases van de vier datasets goed; laat je het model zelf controleren, ook opgedeeld in een
-checklist of in vragen per regel, dan scoort het onder altijd `valid`. Zie
-[docs/experimenten.md](docs/experimenten.md).
+**Uitkomst.** Laat je de AI zelf het verkeer beoordelen, dan is `direct` het best, maar niet betrouwbaar: op
+gevarieerde aanvallen zakt het verder, en hele soorten aanvallen mist de AI. Voorbeelden, laten nadenken, een groter
+model (Qwen3.5 9B) of het werk opknippen veranderen dat niet. Wat wel werkt: de AI zet het beleid om in regels en een
+gewoon programma past ze toe (`bench.rules`). Uit de nette beleidstekst ging dat 6 van de 6 keer foutloos, en daarmee
+waren alle 220 cases goed; uit rommelige teksten lukt het minder vaak. Daarom komt er een vaste poort achter: de
+regels testen op een oude opname, vergelijken met normaal verkeer en, bij een nieuwe versie, met de vorige. In de
+concluderende meting (2026-12-07, op een nieuwe opname, criteria vooraf vastgelegd) kwamen 11 van de 18 regelsets
+automatisch door, allemaal foutloos; alle 7 foute gingen naar een mens. Zie [Metingen](#metingen),
+[docs/experimenten.md](docs/experimenten.md) en, per hoofdstuk van het verslag, [onderzoek/README.md](onderzoek/README.md).
 
 ## Waar staat wat
 
@@ -33,7 +31,7 @@ checklist of in vragen per regel, dan scoort het onder altijd `valid`. Zie
 | 1 | `bench/` | iedereen | De kern: verkeer omzetten, de AI laten oordelen of regels laten schrijven, het programma dat controleert, nalezen |
 | 2 | `scripts/` | gebruiker | `deployment.py` (neerzetten, opnemen, meten, afbreken); `dekking.py` en `wijzigingen.py` om regels na te lezen |
 | 3 | `terraform/` | gebruiker | De VM's en het netwerk op Educloud |
-| 4 | `data/` | iedereen | De opnames als datasets, en het beleid als nette en als rommelige tekst |
+| 4 | `data/` | iedereen | `grfics-*.json`: de opnames als datasets; nodig voor de tests, de benchmark en als controle bij het nalezen van regels. `beleid/` en `beleid-ai/`: hetzelfde beleid als rommelige tekst; proefmateriaal van het onderzoek, en een voorbeeld voor `--policy-file` |
 | 5 | `tests/` | iedereen | Tests zonder echt model en zonder GRFICS |
 | 6 | `onderzoek/` | assessor | De ketens en proeven van dit onderzoek, met per hoofdstuk van het verslag wat er draaide: [onderzoek/README.md](onderzoek/README.md) |
 | 7 | `results/` | assessor | De uitkomsten van de metingen die tellen |
@@ -555,15 +553,16 @@ pcap-bestand met Modbus-verkeer. Daarmee is getest:
 - dat ongeldige aanroepen geteld worden, de consistentie bij herhalingen, precision, recall en F1, en dat een
   onderbroken benchmark verdergaat zonder dubbel werk.
 
-Op Educloud (2026-11-17):
+Op Educloud:
 
-- `deploy`: de VM met Ollama en de GRFICS-VM staan, en de benchmark staat in `/opt/cydes`;
-- de opname: `collect.py` op de GRFICS-VM, met de drie lezende scenario's, en `build.py` op die opname;
-- een proefrun met `qwen2.5:3b` (zie [Metingen](#metingen)).
+- `deploy`: de VM met Ollama en de GRFICS-VM staan, en de benchmark staat in `/opt/cydes` (sinds 2026-11-17; op
+  2026-12-07 alles afgebroken en schoon opnieuw opgezet vanaf de repo, in ongeveer 9 minuten);
+- de opname: `collect.py` op de GRFICS-VM en `build.py` op die opname, ook de schrijfscenario's (`--writes`, sinds
+  2026-11-30) en drie sets gevarieerde aanvallen (`--varied 1`, `2` en `3`);
+- alle metingen onder [Metingen](#metingen).
 
 Niet getest:
 
-- **Het schrijfscenario** (`hmi-write-back`) is niet in GRFICS uitgevoerd.
 - **`deployment.py data` en `bench` als geheel**: de stappen erin zijn met de hand gedaan, de scripts zelf niet.
 
 ## Metingen
