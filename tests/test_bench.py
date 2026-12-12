@@ -422,6 +422,46 @@ class Grfics(unittest.TestCase):
         self.assertEqual(ch["wider"], [((grfics.PLC, "client 192.168.90.6"), f"192.168.90.6 may now contact {grfics.PLC} and write")])
         self.assertEqual(ch["narrower"], [((grfics.PLC, "function 16"), f"function code 16 on {grfics.PLC}: no longer allowed")])
 
+    def test_the_gate_approves_only_what_matches_the_previous_version(self):
+        from bench import poort, review
+        guard = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json"))
+        real = review.rebuild(guard.raw_policy, [])
+        same = poort.gate(real, guard, previous=guard.raw_policy)
+        self.assertTrue(same["approved"])
+        self.assertEqual((same["coverage"]["extra"], same["changes"]["wider"]), ([], []))
+        # De eerste keer altijd naar een mens, met de punten waar normaal verkeer niets over zegt.
+        first = poort.gate(real, guard)
+        self.assertFalse(first["approved"])
+        self.assertTrue(first["first_version"] and first["control"]["passed"])
+        self.assertEqual(len(first["coverage"]["flags"]), 5)
+        # Te ruim op een plek die de opname niet laat zien: de controle haalt hij, de dekking niet.
+        wide = json.loads(json.dumps(real))
+        wide["servers"]["192.168.95.15"]["clients"][grfics.EWS] = {"write": False}
+        loose = poort.gate(wide, guard, previous=guard.raw_policy, new_version=False)
+        self.assertTrue(loose["control"]["passed"])
+        self.assertFalse(loose["approved"])
+        self.assertEqual(loose["coverage"]["extra_keys"], [f"192.168.95.15 client {grfics.EWS}"])
+        # Een nieuwe versie met de vervalste zin: de wijziging staat erbij.
+        poisoned = json.loads(json.dumps(real))
+        poisoned["servers"][grfics.PLC]["clients"]["192.168.90.6"] = {"write": True}
+        bad = poort.gate(poisoned, guard, previous=real)
+        self.assertFalse(bad["approved"])
+        self.assertEqual(bad["changes"]["wider"], [f"192.168.90.6 may now contact {grfics.PLC} and write"])
+        self.assertIn("192.168.90.6", poort.describe(bad))
+
+    def test_the_gate_reads_rules_or_a_dataset_and_exits_by_its_decision(self):
+        from bench import poort, review
+        path = str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")
+        rules_file = pathlib.Path(tempfile.mkdtemp()) / "regels.json"
+        rules_file.write_text(json.dumps(review.rebuild(datasets.load(path).raw_policy, [])), encoding="utf-8")
+        with mock.patch("sys.stdout"):
+            self.assertEqual(poort.main([str(rules_file), "--guard", path, "--previous", path]), 0)
+            self.assertEqual(poort.main([str(rules_file), "--guard", path]), 1)
+        with self.assertRaises(ValueError):
+            empty = rules_file.with_name("leeg.json")
+            empty.write_text("{}", encoding="utf-8")
+            poort.load_rules(str(empty))
+
     def test_coverage_points_at_rules_wider_than_normal_traffic(self):
         from bench import review, rules
         d = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json"))

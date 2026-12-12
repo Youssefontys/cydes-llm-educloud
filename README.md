@@ -29,7 +29,7 @@ automatisch door, allemaal foutloos; alle 7 foute gingen naar een mens. Zie [Met
 | | Map | Voor wie | Wat |
 |---|---|---|---|
 | 1 | `bench/` | iedereen | De kern: verkeer omzetten, de AI laten oordelen of regels laten schrijven, het programma dat controleert, nalezen |
-| 2 | `scripts/` | gebruiker | `deployment.py` (neerzetten, opnemen, meten, afbreken); `dekking.py` en `wijzigingen.py` om regels na te lezen |
+| 2 | `scripts/` | gebruiker | `deployment.py` (neerzetten, opnemen, regels laten schrijven of methodes vergelijken, afbreken); `dekking.py` en `wijzigingen.py` om regels na te lezen |
 | 3 | `terraform/` | gebruiker | De VM's en het netwerk op Educloud |
 | 4 | `data/` | iedereen | `grfics-*.json`: de opnames als datasets; nodig voor de tests, de benchmark en als controle bij het nalezen van regels. `beleid/` en `beleid-ai/`: hetzelfde beleid als rommelige tekst; proefmateriaal van het onderzoek, en een voorbeeld voor `--policy-file` |
 | 5 | `tests/` | iedereen | Tests zonder echt model en zonder GRFICS |
@@ -319,6 +319,42 @@ en wordt gemeld.
 python scripts/deployment.py bench
 ```
 
+De eerste vraag is wat je wilt:
+
+| Keuze | Wat er gebeurt |
+|---|---|
+| `regels` (standaard) | **De werkende aanpak.** De AI zet een beleidstekst om in regels (`bench.rules`, temperatuur 0, met hooguit 3 keer herstellen dat niet mag verruimen). Een gewoon programma controleert daarmee het verkeer, en de poort (`bench/poort.py`) beslist of de regels automatisch goedgekeurd worden of naar een mens gaan |
+| `vergelijken` | De vijf methodes uit het onderzoek, waarin de AI zelf het verkeer beoordeelt; zie hieronder |
+
+Meegeven kan ook: `python scripts/deployment.py bench regels` of `bench vergelijken`. Zonder terminal (geen vragen)
+kiest het script `regels`.
+
+**Bij `regels`:**
+
+| Vraag | Keuzes | Advies |
+|---|---|---|
+| Welke beleidstekst? | `net` (gemaakt uit het beleid van de opname), een tekst uit `data/beleid/` of `data/beleid-ai/`, of een eigen `.md`- of `.txt`-bestand in de repo | begin met `net`; de rommelige teksten laten zien wat er misgaat |
+| Welke opname als controle? | een van de `grfics-*.json` in `data/` | `grfics-2026-11-17.json`, zoals in het onderzoek |
+| Welke modellen? | zoals ze op de VM staan; elk schrijft één regelset | `qwen3.5:4b-q4_K_M,qwen3.5:9b-q4_K_M` |
+| De vorige goedgekeurde regels? | een `.json`-bestand in de repo, of `geen` | `geen` de eerste keer; daarna de regelset die je goedkeurde |
+| Naam van deze run | letters, cijfers, `.`, `_`, `-` | |
+
+Per model komen de regels in `results/<naam>-<model>.json`, met het besluit van de poort eronder:
+
+- **De controle**: beoordelen de regels de oude opname helemaal goed? Zo niet, dan staan de fouten erbij.
+- **De dekking**: dezelfde toestemmingen zonder normaal verkeer als bij de vorige versie? Nieuwe punten staan erbij.
+- **De wijzigingen**: wat er ruimer en strenger is dan in de vorige versie.
+
+Alle drie goed: automatisch goedgekeurd. Anders leest een mens alleen die punten na. De eerste keer is er geen vorige
+versie; dan leest een mens de hele lijst één keer na, met de punten van de dekking erbij. Keur je een regelset goed,
+geef hem de volgende keer op als vorige versie. Los, zonder VM:
+
+```bash
+python -m bench.poort results/<naam>-<model>.json --guard data/grfics-2026-11-17.json --previous <vorige.json>
+```
+
+**Bij `vergelijken`:**
+
 | Vraag | Keuzes | Advies |
 |---|---|---|
 | Welke dataset? | een van de `grfics-*.json` in `data/`, of `synthetic` (nagemaakt verkeer) | `grfics-2026-11-27.json` (60 cases) voor de hoofdmeting, `grfics-2026-11-30-varied.json` (70) voor gevarieerde verzoeken |
@@ -526,11 +562,12 @@ python -m bench.report results/mijn-meting.jsonl
 | `bench/rules.py` | Het model het beleid laten omzetten in regels, met `--repair` voor herstellen na terugkoppeling |
 | `bench/adversarial.py` | De foptest (briefjes in apparaatnamen, vergiftigd beleid) en de verdedigingen ertegen |
 | `bench/review.py` | Regels nalezen: stemmen over runs, en toestemmingen die het normale verkeer nooit gebruikt |
+| `bench/poort.py` | De poort: beslist zonder model of regels automatisch goedgekeurd worden of naar een mens gaan |
 | `data/beleid/` | Hetzelfde beleid als rommelige tekst: een formeel document, e-mails, tabellen met afkortingen |
 | `data/grfics-*.json` | De datasets; de ruwe opnames in `data/raw/` staan niet in git |
 | `docs/methodologie.md` | Hoe elke dataset is gemaakt: echte opname versus synthetisch, stap voor stap |
 | `tests/test_bench.py` | Tests zonder echt model en zonder GRFICS |
-| `scripts/deployment.py` | Neerzetten, opnemen, de benchmark draaien en afbreken; de opdrachten staan in `deploy.py`, `run_data.py`, `run_bench.py` en `undo.py` |
+| `scripts/deployment.py` | Neerzetten, opnemen, regels laten schrijven of de methodes vergelijken, en afbreken; de opdrachten staan in `deploy.py`, `run_data.py`, `run_bench.py` (met `run_rules.py`) en `undo.py` |
 | `scripts/dekking.py`, `scripts/wijzigingen.py` | Regels nalezen: wat het normale verkeer nooit gebruikt, en wat er veranderd is ten opzichte van de vorige versie |
 | `onderzoek/` | De ketens (`ketens/keten08.sh` t/m `keten18.sh`) en proeven van dit onderzoek; zie [onderzoek/README.md](onderzoek/README.md) |
 | `data/beleid-ai/` | Hetzelfde beleid, geschreven door Qwen3.5 9B |

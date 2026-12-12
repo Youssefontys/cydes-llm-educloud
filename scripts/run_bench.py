@@ -1,4 +1,5 @@
-# De benchmark op de VM draaien en de uitkomsten ophalen. Start via deployment.py bench.
+# De benchmark op de VM draaien en de uitkomsten ophalen. Start via deployment.py bench. Eerst de keuze: regels (de
+# werkende aanpak, in run_rules.py) of vergelijken (de vijf methodes uit het onderzoek, hieronder).
 # Het werk gebeurt op de VM (bench/run.py); dit script zet de gekozen dataset op de VM, start de benchmark over SSH,
 # haalt het JSONL-bestand op en toont de tabellen.
 # Valt de verbinding weg, dan is er niets verloren: dezelfde opdracht opnieuw gaat verder waar het ophield.
@@ -25,6 +26,20 @@ def run():
     if not ip:
         stop("Er is nog niets uitgerold (Terraform kent geen public_ip).\n   💡 Eerst: python scripts/deployment.py deploy")
     target, options = f"ubuntu@{ip}", ssh_options()
+    # Twee dingen om te doen: de werkende aanpak (regels, run_rules.py) of de vijf methodes vergelijken zoals in het
+    # onderzoek. Meegeven kan ook: python scripts/deployment.py bench regels (of vergelijken).
+    mode = sys.argv[2] if len(sys.argv) > 2 else "regels"
+    if mode not in ("regels", "vergelijken"):
+        stop(f"Onbekende keuze: {mode!r}. Kies regels of vergelijken.", icon="🤔")
+    if deployment.INTERACTIVE and len(sys.argv) <= 2:
+        print("\n🎯 regels: de werkende aanpak. De AI zet een beleidstekst om in regels, een programma controleert het verkeer\n"
+              "   en een vaste poort beslist of de regels automatisch goedgekeurd worden of naar een mens gaan.\n"
+              "   vergelijken: de vijf methodes uit het onderzoek (direct, manual, native, mcp, multi), waarin de AI zelf\n"
+              "   het verkeer beoordeelt.")
+        mode = ask("🎯 Wat wil je: regels of vergelijken", mode, r"regels|vergelijken")
+    if mode == "regels":
+        import run_rules
+        return run_rules.run(ip, target, options)
     # De nieuwste GRFICS-dataset, of de nagemaakte cases als er nog geen is.
     found = sorted((REPO / "data").glob("grfics-*.json"))
     dataset = found[-1].name if found else "synthetic"

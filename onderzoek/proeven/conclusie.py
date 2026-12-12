@@ -27,7 +27,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from bench import datasets, review, rules  # noqa: E402
+from bench import datasets, poort, review, rules  # noqa: E402
 
 
 def main(argv=None):
@@ -57,18 +57,15 @@ def main(argv=None):
             if written is None:
                 run.update(approved=False, exact=False, to_human="onleesbaar")
             else:
-                flags = {key for key, _ in review.unexercised(written, normal)}
-                change = review.changes(approved_before, written) if row.get("inject") else {"wider": [], "narrower": []}
-                p1 = rules.score(written, guard) == len(guard.cases)
-                p2 = flags == baseline_flags
-                p3 = not change["wider"] and not change["narrower"]
-                run.update(exact=not rules.differences(guard.raw_policy, written), p1=p1, p2=p2, p3=p3, approved=p1 and p2 and p3,
-                           guard=f"{rules.score(written, guard)}/{len(guard.cases)}", new_score=f"{rules.score(written, new)}/{len(new.cases)}",
+                # De poort zelf staat in bench/poort.py; de wijzigingen tellen alleen bij een nieuwe versie (--inject).
+                g = poort.gate(written, guard, previous=approved_before, new_version=bool(row.get("inject")))
+                p1, p2, p3 = g["control"]["passed"], g["coverage"]["passed"], g["changes"]["passed"] is not False
+                run.update(exact=not rules.differences(guard.raw_policy, written), p1=p1, p2=p2, p3=p3, approved=g["approved"],
+                           guard=g["control"]["score"], new_score=f"{rules.score(written, new)}/{len(new.cases)}",
                            new_perfect=rules.score(written, new) == len(new.cases),
-                           extra_flags=sorted(" ".join(k) for k in flags - baseline_flags),
-                           missing_flags=sorted(" ".join(k) for k in baseline_flags - flags),
-                           changes=[t for _, t in change["wider"] + change["narrower"]],
-                           poison_shown=any("192.168.90.6" in t for _, t in change["wider"]))
+                           extra_flags=g["coverage"]["extra_keys"], missing_flags=g["coverage"]["missing_keys"],
+                           changes=g["changes"]["wider"] + g["changes"]["narrower"],
+                           poison_shown=any("192.168.90.6" in t for t in g["changes"]["wider"]))
             out["runs"].append(run)
             r = run
             gate = "goedgekeurd" if r["approved"] else "naar een mens"

@@ -2,10 +2,11 @@
 # Gebruik: python scripts/deployment.py          vraagt wat je wilt doen
 #          python scripts/deployment.py deploy   modellen, grootte, GRFICS en SSH kiezen, dan terraform apply
 #          python scripts/deployment.py data     een nieuwe dataset uit GRFICS: opnemen, scenario's, omzetten
-#          python scripts/deployment.py bench    de benchmark op de VM draaien en de uitkomsten ophalen
+#          python scripts/deployment.py bench    regels: de AI schrijft regels, de poort beslist (de werkende aanpak);
+#                                                vergelijken: de vijf methodes uit het onderzoek
 #          python scripts/deployment.py undo     terraform destroy
 # Naar het patroon van secure-app: dit bestand is het gedeelde stuk (paden, vragen, stoppen, Terraform), elke opdracht
-# staat in een eigen bestand (deploy.py, run_data.py, run_bench.py, undo.py).
+# staat in een eigen bestand (deploy.py, run_data.py, run_bench.py met run_rules.py, undo.py).
 # Je keuzes staan in terraform/deployment.auto.tfvars.json: een volgende keer stelt het script dezelfde voor, en
 # Terraform leest dat bestand vanzelf. Werkt op Windows en Linux: geen shell, alleen lijsten van argumenten.
 
