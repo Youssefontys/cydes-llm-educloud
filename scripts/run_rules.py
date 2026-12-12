@@ -65,7 +65,7 @@ def run(ip, target, options):
     remote = f"results/{name}.jsonl"
     count = len(models.split(","))
     print(f"\n🏁 {count} regelset{'s' if count > 1 else ''} op {ip}, met hooguit 3 keer herstellen. Zonder GPU duurt dat een paar "
-          "minuten per model; laat dit venster open.\n")
+          "minuten per model; laat dit venster open.\n", flush=True)
     # Elk argument is hierboven beperkt tot veilige tekens. Dezelfde naam begint opnieuw: het oude bestand gaat weg.
     command = (f"cd /opt/cydes && rm -f {remote} && venv/bin/python -m bench.rules --models {models} --dataset data/{guard} "
                f"--temperatures 0 --repair 3 --no-widen {source} --out {remote}")

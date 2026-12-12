@@ -141,8 +141,12 @@ def ssh_options():
 
 # Eén output van Terraform als tekst; "" als hij er niet is (nog niets uitgerold).
 def output(name):
-    result = subprocess.run([shutil.which("terraform"), f"-chdir={TERRAFORM}", "output", "-raw", name],
-                            cwd=REPO, capture_output=True, text=True)
+    command = [shutil.which("terraform"), f"-chdir={TERRAFORM}", "output", "-raw", name]
+    result = subprocess.run(command, cwd=REPO, capture_output=True, text=True)
+    # Zonder de providers in terraform/.terraform weigert Terraform zelfs output (2026-12-12): dan eerst init, één keer.
+    if result.returncode != 0 and "terraform init" in result.stderr:
+        subprocess.run([shutil.which("terraform"), f"-chdir={TERRAFORM}", "init", "-input=false"], cwd=REPO, capture_output=True)
+        result = subprocess.run(command, cwd=REPO, capture_output=True, text=True)
     return result.stdout.strip() if result.returncode == 0 else ""
 
 

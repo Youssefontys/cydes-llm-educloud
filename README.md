@@ -600,7 +600,9 @@ Op Educloud:
 
 Niet getest:
 
-- **`deployment.py data` en `bench` als geheel**: de stappen erin zijn met de hand gedaan, de scripts zelf niet.
+- **`deployment.py data` en `bench vergelijken` als geheel**: de stappen erin zijn met de hand gedaan, de scripts zelf niet.
+  `bench regels` is op 2026-12-12 wel van begin tot eind gedraaid: beide modellen schreven uit de nette tekst foutloze
+  regels, de poort stuurde de eerste versie naar een mens en keurde de tweede, met de eerste als vorige versie, goed.
 
 ## Metingen
 
