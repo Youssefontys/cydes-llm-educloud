@@ -1,9 +1,10 @@
 # Wat wil je met deze repo? De eerste vraag van deployment.py, en later te veranderen met deployment.py profiel.
-#   beleid       je eigen beleid omzetten in regels, op een eigen opname: het onderzoek, de metingen, de tests en
-#                de datasets van het onderzoek verdwijnen; er blijft een voorbeeld (data/beleid.voorbeeld.md)
-#   omgeving     alleen de omgeving op Educloud neerzetten en afbreken: ook de scripts om te meten verdwijnen
+#   beleid       je eigen beleid omzetten in regels, op een eigen opname: het onderzoek, de metingen, de tests, de
+#                datasets van het onderzoek en het vergelijken van methodes verdwijnen; er blijft een voorbeeld van een
+#                beleid (data/beleid.voorbeeld.md)
 #   onderzoek    alles: om het onderzoek na te lopen of verder te ontwikkelen
-# (Tot 2026-12-12 heetten ze gebruiken, neerzetten en alles; een oud .profiel wordt nog gelezen.)
+# (Tot 2026-12-12 waren er gebruiken, neerzetten en alles, en even omgeving: alleen neerzetten kan ook met een kale
+# terraform apply. Een oud .profiel wordt nog gelezen.)
 # In een git-kloon gebeurt dat met git sparse-checkout: de bestanden staan dan niet meer in je map, maar git ziet dat
 # niet als een wijziging, git pull blijft werken, en met het profiel onderzoek staat alles er weer. Zonder git (een zip)
 # worden de bestanden echt verwijderd. bench/ blijft altijd: Terraform zet hem op de VM.
@@ -18,16 +19,13 @@ from deployment import REPO, ask, stop, yes
 PROFILE_FILE = REPO / ".profiel"
 DESCRIPTIONS = {
     "beleid": "je eigen beleid omzetten in regels, op een eigen opname: alleen wat je daarvoor nodig hebt",
-    "omgeving": "alleen de omgeving op Educloud neerzetten en afbreken, zonder te meten",
     "onderzoek": "alles, ook het onderzoek, de metingen en de tests: om na te lopen of verder te ontwikkelen",
 }
-OLD_NAMES = {"gebruiken": "beleid", "neerzetten": "omgeving", "alles": "onderzoek"}
+OLD_NAMES = {"gebruiken": "beleid", "neerzetten": "beleid", "omgeving": "beleid", "alles": "onderzoek"}
 _RESEARCH = ["/onderzoek/", "/docs/", "/results/", "/tests/", "/data/grfics-*.json", "/data/beleid/", "/data/beleid-ai/"]
 HIDE = {
     "onderzoek": [],
-    "beleid": _RESEARCH,
-    "omgeving": _RESEARCH + ["/data/", "/scripts/run_bench.py", "/scripts/run_rules.py", "/scripts/run_data.py",
-                               "/scripts/dekking.py", "/scripts/wijzigingen.py"],
+    "beleid": _RESEARCH + ["/scripts/run_bench.py"],
 }
 # Wat git niet als nieuw bestand hoeft te melden bij beleid: je eigen opnames, je beleid en je goedgekeurde regels.
 EXCLUDE = {"beleid": ["/data/grfics-*.json", "/data/beleid.md", "/data/regels.goedgekeurd.json", "/data/goedgekeurd/"]}
@@ -107,7 +105,7 @@ def run(first=False):
     print("\n🧰 Wat wil je met deze repo?")
     for name, text in DESCRIPTIONS.items():
         print(f"   {name:11} {text}")
-    choice = ask("🧰 Kies beleid, omgeving of onderzoek", now or "beleid", r"beleid|omgeving|onderzoek")
+    choice = ask("🧰 Kies beleid of onderzoek", now or "beleid", r"beleid|onderzoek")
     if choice == now and not first:
         print("👌 Er verandert niets.")
         return
@@ -125,8 +123,6 @@ def run(first=False):
     if choice == "beleid":
         print("💡 Zo verder:\n"
               "   1. Kopieer data/beleid.voorbeeld.md naar data/beleid.md en schrijf daarin je beleid.\n"
-              "   2. python scripts/deployment.py deploy   (met GRFICSv3: daarvan komt je eigen opname)\n"
-              "   3. python scripts/deployment.py bench    (kies regels; zonder eigen opname maakt het script die eerst)\n"
-              "   4. Lees de regels na en keur ze goed; ze komen in data/regels.goedgekeurd.json.\n")
-    elif choice == "omgeving":
-        print("💡 Zo verder: python scripts/deployment.py deploy, en later undo.\n")
+              "   2. python scripts/deployment.py omgeving   (met GRFICSv3: daarvan komt je eigen opname)\n"
+              "   3. python scripts/deployment.py beleid     (regels laten schrijven, nalezen en goedkeuren; daarna een\n"
+              "      opname controleren of de regels in de router zetten)\n")

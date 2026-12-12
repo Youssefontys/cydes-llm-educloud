@@ -1,5 +1,5 @@
 # Een nieuwe dataset uit GRFICS: opnemen bij de PLC, de scenario's uitvoeren, ophalen en omzetten. Start via
-# deployment.py data. De opname draait op de GRFICS-VM (bench/collect.py), het omzetten hier (bench/build.py).
+# deployment.py opname (vroeger data). De opname draait op de GRFICS-VM (bench/collect.py), het omzetten hier (bench/build.py).
 # De ruwe opname komt in data/raw/<naam>/ (niet in git), de dataset in data/grfics-<naam>.json (wel in git).
 
 import datetime
@@ -56,4 +56,5 @@ def run():
     if subprocess.run([sys.executable, "-m", "bench.build", str(folder), "--out", str(dataset)], cwd=REPO).returncode != 0:
         stop("Omzetten werkte niet; de opname staat in " + str(folder.relative_to(REPO)))
     print(f"\n🎉 Klaar: {dataset.relative_to(REPO)}. De ruwe opname staat in {folder.relative_to(REPO)} (niet in git).")
-    print("💡 De benchmark erop: python scripts/deployment.py bench\n")
+    print("💡 Regels laten schrijven en controleren: python scripts/deployment.py beleid\n")
+    return folder

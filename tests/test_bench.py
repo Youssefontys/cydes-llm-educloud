@@ -485,7 +485,8 @@ class Grfics(unittest.TestCase):
         self.assertIn("data/beleid.voorbeeld.md", kept)
         self.assertIn("scripts/run_rules.py", kept)
         self.assertFalse(any(f.startswith(("onderzoek/", "results/", "tests/", "data/grfics-")) for f in kept))
-        self.assertFalse(any(f.startswith("data/") for f in files if not profiel.hidden(f, "omgeving")))
+        self.assertIn("scripts/run_bench.py", [f for f in files if profiel.hidden(f, "beleid")])
+        self.assertEqual(sorted(profiel.HIDE), ["beleid", "onderzoek"])
         self.assertEqual(profiel.patterns("beleid")[0], "/*")
 
     def test_approving_records_who_when_and_keeps_a_copy(self):
@@ -506,6 +507,39 @@ class Grfics(unittest.TestCase):
         with mock.patch.object(profiel, "PROFILE_FILE", folder / ".profiel"):
             (folder / ".profiel").write_text("gebruiken\n", encoding="utf-8")
             self.assertEqual(profiel.current(), "beleid")
+
+    def test_the_offline_check_names_each_violation_and_each_caught_attack(self):
+        from bench import controleer, review
+        d = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json"))
+        rules = review.rebuild(d.raw_policy, [])
+        normal = [t for c in d.cases if c["label"] == "valid" for t in c["transactions"]]
+        attack = {**normal[0], "t": 1000.0, "src": "192.168.90.6", "dst": grfics.PLC, "fc": 3, "addr": 10, "count": 1}
+        write = {**normal[0], "t": 2000.0, "src": grfics.HMI, "dst": grfics.PLC, "fc": 6, "addr": 10, "count": 1}
+        marks = {"marks": [{"scenario": "kali", "rule": "unknown_client", "start": 999.9, "end": 1000.1},
+                           {"scenario": "stil", "rule": "illegal_address", "start": 3000.0, "end": 3000.1}]}
+        result = controleer.check(rules, normal + [attack, write], marks)
+        self.assertEqual([v["rule"] for v in result["violations"]], ["unknown_client", "unauthorized_write"])
+        self.assertEqual([(a["scenario"], bool(a["caught"])) for a in result["attacks"]], [("kali", True), ("stil", False)])
+        self.assertEqual([v["rule"] for v in result["outside_attacks"]], ["unauthorized_write"])
+        text = controleer.describe(rules, result)
+        self.assertIn("Kali 192.168.90.6 mag PLC 192.168.95.2 niet benaderen", text)
+        self.assertIn("Aanvallen gevangen: 1 van 2", text)
+
+    def test_router_rules_cover_each_server_and_only_let_other_zone_clients_through(self):
+        from bench import review, router
+        rules = review.rebuild(datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")).raw_policy, [])
+        text = router.suricata_rules(rules)
+        alerts = [line for line in text.splitlines() if line.startswith("alert")]
+        sids = [line.split("sid:")[1].split(";")[0] for line in alerts]
+        self.assertEqual(len(sids), len(set(sids)))
+        plc = [line for line in alerts if f"-> {grfics.PLC} 502" in line]
+        self.assertIn(f"alert tcp ![{grfics.HMI},{grfics.EWS}] any -> {grfics.PLC} 502", plc[0])
+        self.assertTrue(any("unauthorized_write" in line and line.startswith(f"alert tcp {grfics.HMI} ") for line in plc))
+        self.assertTrue(any("byte_test:2,>,13,8" in line for line in plc))  # boven holding registers 10-13
+        script = router.iptables_script(rules)
+        self.assertIn(f"-s {grfics.HMI} -d {grfics.PLC} -p tcp --dport 502 -j ACCEPT", script)
+        self.assertNotIn(f"-s {grfics.EWS}", script)  # zelfde netwerk: komt niet langs de router
+        self.assertTrue(script.rstrip().endswith("-j CYDES"))
 
     def test_coverage_points_at_rules_wider_than_normal_traffic(self):
         from bench import review, rules

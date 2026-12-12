@@ -1,11 +1,13 @@
 # Zet de omgeving voor de benchmark op Educloud neer, draait de benchmark, en breekt alles weer af.
-# Gebruik: python scripts/deployment.py          vraagt wat je wilt doen (de eerste keer eerst: wat wil je met de repo)
-#          python scripts/deployment.py profiel  beleid, omgeving of onderzoek: wat er in je map staat (profiel.py)
-#          python scripts/deployment.py deploy   modellen, grootte, GRFICS en SSH kiezen, dan terraform apply
-#          python scripts/deployment.py data     een nieuwe dataset uit GRFICS: opnemen, scenario's, omzetten
-#          python scripts/deployment.py bench    regels: de AI schrijft regels, de poort beslist (de werkende aanpak);
-#                                                vergelijken: de vijf methodes uit het onderzoek
-#          python scripts/deployment.py undo     terraform destroy
+# Gebruik: python scripts/deployment.py           vraagt wat je wilt doen (de eerste keer eerst: wat wil je met de repo)
+#          python scripts/deployment.py omgeving  modellen, grootte, GRFICS en SSH kiezen, dan terraform apply (was deploy)
+#          python scripts/deployment.py beleid    de AI schrijft regels uit je beleid, de poort beslist, een mens leest na en
+#                                                 keurt goed; daarna een opname controleren of de regels in de router zetten
+#          python scripts/deployment.py tests     de methodes uit het onderzoek vergelijken (alleen bij het profiel onderzoek)
+#          python scripts/deployment.py undo      terraform destroy
+#          python scripts/deployment.py opname    een nieuwe opname uit GRFICS (was data); beleid doet dat zelf als het moet
+#          python scripts/deployment.py profiel   beleid of onderzoek: wat er in je map staat (profiel.py)
+# De oude namen deploy, data en bench werken nog.
 # Naar het patroon van secure-app: dit bestand is het gedeelde stuk (paden, vragen, stoppen, Terraform), elke opdracht
 # staat in een eigen bestand (deploy.py, run_data.py, run_bench.py met run_rules.py, undo.py).
 # Je keuzes staan in terraform/deployment.auto.tfvars.json: een volgende keer stelt het script dezelfde voor, en
@@ -156,13 +158,16 @@ if __name__ == "__main__":
 
     import profiel
 
-    # Alleen de opdrachten waarvan het script er is: bij het profiel omgeving zijn die om te meten weg.
-    TARGETS = {name: importlib.import_module(module)
-               for name, module in (("deploy", "deploy"), ("data", "run_data"), ("bench", "run_bench"), ("undo", "undo"))
+    # Het menu, in de volgorde waarin je het gebruikt; undo staat los. Alleen wat er is: bij het profiel beleid
+    # ontbreekt tests. opname en bench (het oude menu-woord: regels of vergelijken) kun je meegeven.
+    MENU = (("omgeving", "deploy"), ("beleid", "run_rules"), ("tests", "run_bench"), ("undo", "undo"))
+    EXTRA = (("opname", "run_data"), ("bench", "run_bench"))
+    ALIASES = {"deploy": "omgeving", "data": "opname"}
+    TARGETS = {name: importlib.import_module(module) for name, module in MENU + EXTRA
                if (Path(__file__).parent / f"{module}.py").exists()}
     TARGETS["profiel"] = profiel
-    names = ", ".join(TARGETS)
-    print("\n🤖 CyDES: een LLM met beperkte middelen een validatietaak laten doen, op Educloud")
+    menu = [name for name, _ in MENU if name in TARGETS]
+    print("\n🤖 CyDES: een kleine AI laat de regels schrijven voor het netwerk van een fabriek, op Educloud")
     print("👋 Ik loop met je door de vragen. Enter kiest wat tussen [ ] staat.\n")
     try:
         # Vraag 1, de eerste keer: wat wil je met deze repo? (scripts/profiel.py)
@@ -171,16 +176,24 @@ if __name__ == "__main__":
         if len(sys.argv) > 1:
             choice = sys.argv[1]
         elif INTERACTIVE:
-            choice = ask(f"🧭 Wat wil je doen? {names}", "deploy", "|".join(TARGETS))
+            print("🧭 " + " → ".join(name for name in menu if name != "undo") + ", en los daarvan undo")
+            choice = ask(f"🧭 Wat wil je doen? {', '.join(menu)}", "beleid" if output("public_ip") else "omgeving",
+                         "|".join(list(TARGETS) + list(ALIASES)))
         else:
-            choice = "deploy"
+            choice = "omgeving"
+        choice = ALIASES.get(choice, choice)
+        if choice == "bench" and "bench" not in TARGETS:
+            choice = "beleid"
         if choice not in TARGETS:
-            stop(f"Onbekende keuze: {choice!r}. Kies {names}.", icon="🤔")
-        TARGETS[choice].run()
-        # Bij beleid hoort een eigen opname; zonder kan de poort niet controleren. Na deploy dus meteen opnemen.
-        if (choice == "deploy" and profiel.current() == "beleid" and "data" in TARGETS
+            stop(f"Onbekende keuze: {choice!r}. Kies {', '.join(menu)}.", icon="🤔")
+        if choice == "tests":
+            TARGETS["tests"].run(mode="vergelijken")
+        else:
+            TARGETS[choice].run()
+        # Bij beleid hoort een eigen opname; zonder kan de poort niet controleren. Na omgeving dus meteen opnemen.
+        if (choice == "omgeving" and profiel.current() == "beleid" and "opname" in TARGETS
                 and not list((REPO / "data").glob("grfics-*.json")) and output("grfics") == "true"):
             print("\n📼 Je hebt nog geen eigen opname; die maak ik nu, zodat de regels straks gecontroleerd kunnen worden.")
-            TARGETS["data"].run()
+            TARGETS["opname"].run()
     except KeyboardInterrupt:
         stop("Gestopt met Ctrl+C. Wat al gedaan was blijft staan; opnieuw draaien gaat daar verder.", icon="✋")

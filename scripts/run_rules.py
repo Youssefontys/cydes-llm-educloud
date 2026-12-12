@@ -1,10 +1,12 @@
-# De werkende aanpak op de VM: de AI zet een beleidstekst om in regels, en de poort (bench/poort.py) beslist of ze
-# automatisch goedgekeurd worden of naar een mens gaan. Start via deployment.py bench, keuze regels.
+# De werkende aanpak: de AI zet een beleidstekst om in regels, en de poort (bench/poort.py) beslist of ze automatisch
+# goedgekeurd worden of naar een mens gaan. Start via deployment.py beleid (of het oude bench, keuze regels).
 # Op de VM draait bench.rules met temperatuur 0, --repair 3 en --no-widen, zoals in de concluderende meting
 # (2026-12-07). De poort draait daarna hier, op de opgehaalde regels; hij heeft geen model nodig.
 # Goedgekeurd (door de poort, of door een mens die de leesbare lijst naleest en ja zegt) komen de regels in
 # data/regels.goedgekeurd.json, met wie, wanneer en waaruit; een kopie gaat naar data/goedgekeurd/. De volgende run
 # neemt dat bestand als vorige versie, zodat een mens daarna alleen de wijzigingen naleest.
+# Daarna, met de goedgekeurde regels: een opname controleren (bench/controleer.py), of de regels in de router van
+# GRFICSv3 zetten: Suricata slaat alarm, en wie wil blokkeert ook met iptables (bench/router.py).
 
 import datetime
 import getpass
@@ -14,10 +16,10 @@ import subprocess
 import sys
 
 import deployment
-from deployment import MODEL_NAME, REPO, ask, output, stop, yes
+from deployment import MODEL_NAME, REPO, ask, check_tools, output, ssh_options, stop, yes
 
 sys.path.insert(0, str(REPO))
-from bench import datasets, poort  # noqa: E402  (alleen de standaardbibliotheek)
+from bench import controleer, datasets, poort, router  # noqa: E402  (alleen de standaardbibliotheek)
 
 # Een pad vanaf de root van de repo; geen spaties of tekens die iets anders kunnen betekenen.
 TEXT = r"net|[A-Za-z0-9._/-]{1,120}\.(md|txt)"
@@ -38,7 +40,22 @@ def approve(rules, by, model, text, source):
     APPROVED.write_text(body, encoding="utf-8")
 
 
-def run(ip, target, options):
+def run(ip=None, target=None, options=None):
+    if ip is None:
+        check_tools("bench")
+        ip = output("public_ip")
+        if not ip:
+            stop("Er is nog niets uitgerold (Terraform kent geen public_ip).\n   💡 Eerst: python scripts/deployment.py omgeving")
+        target, options = f"ubuntu@{ip}", ssh_options()
+    # Zijn er al goedgekeurde regels, dan mag je ook meteen door naar wat je ermee doet.
+    if not (APPROVED.is_file() and deployment.INTERACTIVE
+            and not yes("✍️  Er zijn al goedgekeurde regels. Nieuwe regels laten schrijven?", "y")):
+        write_rules(ip, target, options)
+    if APPROVED.is_file():
+        use_rules(ip)
+
+
+def write_rules(ip, target, options):
     found = sorted((REPO / "data").glob("grfics-*.json"))
     if not found:
         # Zonder opname kan de poort niet controleren: eerst een eigen opname maken (deployment.py data).
@@ -142,3 +159,80 @@ def run(ip, target, options):
     else:
         print("\n🟡 Niets goedgekeurd. Maak het beleid duidelijker en draai het opnieuw. Los nalezen kan ook:\n"
               f"   python -m bench.poort <regels.json> --guard data/{guard} --previous <vorige.json>\n")
+
+
+def use_rules(ip):
+    """Stap 4: wat je met de goedgekeurde regels doet."""
+    rules = poort.load_rules(APPROVED)
+    if not deployment.INTERACTIVE:
+        print(f"💡 Met de goedgekeurde regels: python -m bench.controleer data/raw/<opname>, of python -m bench.router {APPROVED.relative_to(REPO).as_posix()}")
+        return
+    print("\n🛡️  Wat doe je met de goedgekeurde regels?\n"
+          "   opname   een opname controleren: wie breekt welke regel, en is elke aanval gevangen\n"
+          "   router   in de IDS van de router zetten (Suricata: alleen alarm), en wie wil blokkeert ook met iptables\n"
+          "   uit      de regels weer van de router halen\n"
+          "   klaar    niets meer")
+    choice = "opname"
+    while True:
+        choice = ask("🛡️  Kies opname, router, uit of klaar", choice, r"opname|router|uit|klaar")
+        if choice == "klaar":
+            return
+        {"opname": check_recording, "router": to_router, "uit": off_router}[choice](rules, ip)
+        choice = "klaar"
+
+
+def check_recording(rules, ip):
+    raws = sorted(p.name for p in (REPO / "data" / "raw").glob("*") if (p / "capture.pcap").is_file())
+    print("\n📼 Een nieuwe opname maakt het script in GRFICS: normaal verkeer en een paar aanvallen."
+          + (f" Bestaande opnames: {', '.join(raws)}." if raws else ""))
+    which = ask("📼 Welke opname: nieuw, of de naam van een bestaande", "nieuw", r"nieuw|[A-Za-z0-9._-]{1,60}")
+    if which == "nieuw":
+        import run_data
+        folder = run_data.run()
+    else:
+        folder = REPO / "data" / "raw" / which
+    if not (folder / "capture.pcap").is_file():
+        print(f"❌ {folder.relative_to(REPO)} heeft geen capture.pcap.")
+        return
+    transactions, marks = controleer.load(folder)
+    print("\n" + controleer.describe(rules, controleer.check(rules, transactions, marks)))
+
+
+def _router(ip, command, script=None):
+    """Een opdracht in de router-container op de GRFICS-VM; script gaat via stdin naar sh in de router."""
+    options = ["-p", "2222", *ssh_options()]
+    # Als bytes, niet als tekst: op Windows wordt \n anders \r\n, en dan stopt sh in de router al bij de eerste regel.
+    data = script.encode("utf-8") if script is not None else None
+    return subprocess.run([shutil.which("ssh"), *options, f"ubuntu@{ip}", command], cwd=REPO, input=data).returncode == 0
+
+
+def to_router(rules, ip):
+    if output("grfics") != "true":
+        print("❌ GRFICSv3 staat niet aan in deze omgeving.")
+        return
+    text = router.suricata_rules(rules)
+    local = REPO / "results" / "cydes.rules"
+    local.parent.mkdir(exist_ok=True)
+    local.write_text(text, encoding="utf-8")
+    count = sum(line.startswith("alert") for line in text.splitlines())
+    print(f"\n📜 {count} Suricata-regels ({local.relative_to(REPO)}). Ze slaan alarm en blokkeren niets. Suricata zit in de\n"
+          "   router en ziet alleen verkeer tussen de DMZ en het ICS-netwerk (zoals de HMI en de Kali naar de PLC).")
+    copy = ["-P", "2222", *ssh_options()]
+    if subprocess.run([shutil.which("scp"), *copy, str(local), f"ubuntu@{ip}:/tmp/cydes.rules"], cwd=REPO).returncode != 0 or not _router(
+            ip, "sudo docker cp /tmp/cydes.rules router:/etc/suricata/rules/cydes.rules && sudo docker exec router suricatasc -c reload-rules"):
+        print("❌ De regels in de router zetten werkte niet; de melding staat hierboven.")
+        return
+    print(f"✅ Suricata gebruikt de regels nu. De alarmen: ssh -p 2222 ubuntu@{ip} 'sudo docker exec router tail -f /var/log/suricata/fast.log',\n"
+          "   of het IDS-scherm van de router.")
+    script = router.iptables_script(rules)
+    print("\n🧱 Blokkeren met iptables: op poort 502 laat de router dan alleen door wie in de regels staat. Een fout in de regels\n"
+          "   legt dan verkeer stil, en het webscherm van de router kan het overschrijven. Dit zou het worden:\n"
+          + "\n".join(f"   {line}" for line in script.splitlines()))
+    if yes("Ook blokkeren?", "n"):
+        print("✅ Blokkeert nu." if _router(ip, "sudo docker exec -i router sh", script) else "❌ Blokkeren werkte niet.")
+
+
+def off_router(rules, ip):
+    removed = _router(ip, "sudo docker exec router rm -f /etc/suricata/rules/cydes.rules && sudo docker exec router suricatasc -c reload-rules")
+    unblocked = _router(ip, "sudo docker exec -i router sh", router.IPTABLES_UNDO)
+    print("✅ De regels zijn van de router." if removed and unblocked else "❌ Niet alles ging goed; de melding staat hierboven.")

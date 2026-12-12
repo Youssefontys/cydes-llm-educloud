@@ -22,14 +22,16 @@ veranderen kan met `python scripts/deployment.py profiel`.
 
 | Profiel | Voor wie | Wat er in je map staat |
 |---|---|---|
-| `beleid` | Je wilt je eigen beleid laten omzetten in regels, op je eigen opname | `bench/`, `scripts/`, `terraform/` en een voorbeeldbeleid (`data/beleid.voorbeeld.md`). Het onderzoek, de metingen, de tests en de datasets van het onderzoek verdwijnen |
-| `omgeving` | Je wilt alleen de omgeving op Educloud, zonder te meten | Alleen wat nodig is om neer te zetten en af te breken |
+| `beleid` | Je wilt je eigen beleid laten omzetten in regels en die gebruiken | `bench/`, `scripts/`, `terraform/` en een voorbeeldbeleid (`data/beleid.voorbeeld.md`). Het onderzoek, de metingen, de tests, de datasets van het onderzoek en het vergelijken van methodes verdwijnen |
 | `onderzoek` | Je wilt het onderzoek nalopen of verder ontwikkelen | Alles |
 
 In een git-kloon verdwijnen de bestanden met `git sparse-checkout`: git ziet dat niet als een wijziging, `git pull`
 blijft werken, en met het profiel `onderzoek` staat alles er weer. Zonder git (een zip) worden ze echt verwijderd.
 
 ## Zo gebruik je de repo, stap voor stap
+
+Het menu van `python scripts/deployment.py` volgt de stappen: `omgeving` → `beleid` → `tests` (alleen bij het profiel
+`onderzoek`), en los daarvan `undo`. De oude namen `deploy`, `data` en `bench` werken nog.
 
 ### 0. Wat je nodig hebt
 
@@ -58,14 +60,14 @@ cd cydes-llm-educloud
 python scripts/deployment.py
 ```
 
-Eerst kies je het profiel, daarna `deploy`. Het script vraagt welke modellen (advies: `qwen3.5:4b-q4_K_M` en
+Eerst kies je het profiel, daarna `omgeving`. Het script vraagt welke modellen (advies: `qwen3.5:4b-q4_K_M` en
 `qwen3.5:9b-q4_K_M`), welke servergrootte (advies: Large Instance), of GRFICSv3 erbij moet (ja: daar komt je opname
 vandaan) en wie bij SSH mag. Terraform laat zien wat het gaat doen en begint pas als je `yes` typt. Dat duurt ongeveer
 10 minuten.
 
 Bij het profiel `beleid` maakt het script daarna meteen je eigen opname in GRFICS: eerst normaal verkeer, dan een
 paar aanvallen. Die opname is de controle waarop de poort de regels test. Later nog een opname maken kan met
-`python scripts/deployment.py data`.
+`python scripts/deployment.py opname`.
 
 ### 4. Je beleid
 
@@ -73,13 +75,13 @@ Kopieer `data/beleid.voorbeeld.md` naar `data/beleid.md` en schrijf daarin je be
 met elkaar mogen praten, met welke function codes, binnen welke registers, en wie mag schrijven. Het beleid gaat over
 het netwerk van GRFICSv3 (zie de bekende verbeterpunten).
 
-### 5. Regels laten schrijven
+### 5. Regels laten schrijven, nalezen en goedkeuren
 
 ```bash
-python scripts/deployment.py bench
+python scripts/deployment.py beleid
 ```
 
-Kies `regels`. Het script neemt `data/beleid.md` als het er is, je opname als controle, de modellen op de VM, en als
+Het script neemt `data/beleid.md` als het er is, je opname als controle, de modellen op de VM, en als
 vorige versie de laatst goedgekeurde regels (`data/regels.goedgekeurd.json`; de eerste keer zijn er geen). Elk model
 schrijft één regelset, met hooguit drie keer herstellen als de regels fouten maken op de controle. De poort beslist:
 
@@ -112,7 +114,41 @@ Dit werkt helemaal in de terminal, dus ook via SSH op een VM. Zonder `deployment
 python -m bench.poort results/<naam>-<model>.json --guard data/grfics-<opname>.json --previous data/regels.goedgekeurd.json
 ```
 
-### 6. Opruimen
+### 6. De goedgekeurde regels gebruiken
+
+Na het goedkeuren vraagt `beleid` wat je met de regels doet (zijn er al goedgekeurde regels, dan kun je hier ook meteen
+naartoe):
+
+| Keuze | Wat er gebeurt |
+|---|---|
+| `opname` | Een opname controleren: een nieuwe (het script neemt dan normaal verkeer en een paar aanvallen op in GRFICS) of een bestaande. Een gewoon programma loopt elk verzoek langs met je regels, en zegt per overtreding wie, wat en welke regel, of elke aanval gevangen is, en of er alarm was op normaal verkeer |
+| `router` | De regels in de IDS van de router van GRFICSv3 zetten (Suricata): die slaat dan alarm, en blokkeert niets. Daarna kun je ook laten blokkeren met iptables: op poort 502 laat de router dan alleen door wie in de regels staat. Het script laat eerst zien wat het wordt, en blokkeert pas na een extra ja |
+| `uit` | De regels weer van de router halen, ook het blokkeren |
+
+Zo ziet de controle van een opname eruit:
+
+```
+🔎 51586 verzoeken gecontroleerd, 20 breken een regel.
+   00:36:14  Kali 192.168.90.6 → PLC 192.168.95.2, fc 1 op 40   ❌ onbekende client: Kali 192.168.90.6 mag PLC 192.168.95.2 niet benaderen
+   00:36:39  engineering workstation 192.168.95.5 → PLC 192.168.95.2, fc 3 op 9   ❌ buiten de registers: holding registers 9-9 valt buiten 10-13
+   ...
+✅ Aanvallen gevangen: 20 van 20
+✅ Alarm op normaal verkeer: 0
+```
+
+Zonder `deployment.py`:
+
+```bash
+python -m bench.controleer data/raw/<opname> --regels data/regels.goedgekeurd.json
+python -m bench.router data/regels.goedgekeurd.json              # de Suricata-regels
+python -m bench.router data/regels.goedgekeurd.json --iptables   # de iptables-opdrachten
+```
+
+Suricata zit in de router en ziet dus alleen verkeer tussen de DMZ en het ICS-netwerk, zoals de HMI en de Kali naar de
+PLC. Het werkstation, de PLC en de veldapparaten praten binnen het ICS-netwerk buiten de router om; dat verkeer ziet de
+controle van een opname wel.
+
+### 7. Opruimen
 
 ```bash
 python scripts/deployment.py undo
@@ -127,28 +163,35 @@ Dit breekt de VM's en het netwerk af en kan niet ongedaan worden gemaakt. Haal e
   Modbus/TCP-netwerk, maar het omzetten van een opname gaat nog uit van de apparaten van GRFICSv3. Voor een eigen netwerk
   is een profiel per netwerk nodig (de rol van elk adres) en een import voor een willekeurige opname. Een ander protocol,
   zoals S7 of DNP3, vraagt daarna een eigen vertaling van het verkeer en een eigen vorm van het beleid.
-- **De goedgekeurde regels toepassen.** Het programma dat met de regels controleert (`bench/grfics.py`, `check`) is er,
-  maar er is nog geen opdracht die de goedgekeurde regels loslaat op een nieuwe opname of op live verkeer.
+- **Live meekijken bij de PLC.** Een opname controleren kan, en Suricata in de router kijkt live mee met het verkeer
+  tussen de netwerken. Live meekijken met al het verkeer van de PLC, ook binnen het ICS-netwerk, komt hierna. Omdat
+  een gewoon programma controleert en niet de AI, speelt het contextvenster daarbij geen rol.
+- **Suricata en de rand van de registers.** Een verzoek dat binnen de registermap begint en eroverheen loopt, ziet de
+  Suricata-regel niet, want daarvoor moet hij rekenen met het aantal registers. Op de opname van 7 december ving Suricata
+  daardoor 17 van de 20 aanvallen, zonder vals alarm; de controle van een opname ving ze alle 20.
+- **Blokkeren met iptables** kan het webscherm van de router overschrijven, en bij een herstart van de router is het weg.
 - **Rommelige beleidsteksten** worden minder vaak goed omgezet. De poort vangt dat op, maar dan leest een mens meer na.
-- **Niet als geheel getest:** `deployment.py data` en `bench vergelijken`. De stappen erin zijn met de hand gedaan;
-  `bench regels` is van begin tot eind gedraaid, ook het automatisch goedkeuren met een vorige versie; het
-  goedkeuren door een mens alleen in de tests.
+- **Niet als geheel getest:** `opname` en `tests`. De stappen erin zijn met de hand gedaan. Op de VM gedraaid: regels
+  schrijven en automatisch goedkeuren met een vorige versie, de controle van een opname, Suricata in de router (met een
+  echt alarm op de Kali) en blokkeren met iptables (de Kali kwam er niet meer door, de bestaande verbinding van de HMI liep door). Goedkeuren door een
+  mens alleen in de tests.
 
 ## Als het misgaat
 
 | Melding | Oorzaak en oplossing |
 |---|---|
 | `terraform init werkte niet` | De VPN staat uit, of de sleutels in `terraform.tfvars` kloppen niet |
-| `ssh: connect to host ... Connection timed out` | De VPN staat uit, of je adres valt buiten het SSH-bereik dat je bij `deploy` opgaf |
-| `Er is nog niets uitgerold` | Eerst `python scripts/deployment.py deploy` |
-| `GRFICSv3 staat niet aan` | `deploy` opnieuw, en kies bij GRFICSv3 ja |
-| `Niet in Ollama: ...` | Het model staat niet op de VM; voeg het toe bij `deploy` |
+| `ssh: connect to host ... Connection timed out` | De VPN staat uit, of je adres valt buiten het SSH-bereik dat je bij `omgeving` opgaf |
+| `Er is nog niets uitgerold` | Eerst `python scripts/deployment.py omgeving` |
+| `GRFICSv3 staat niet aan` | `omgeving` opnieuw, en kies bij GRFICSv3 ja |
+| `Niet in Ollama: ...` | Het model staat niet op de VM; voeg het toe bij `omgeving` |
+| `De regels in de router zetten werkte niet` | Draait GRFICS? `ssh -p 2222 ubuntu@<adres>`, dan `sudo docker ps` |
 
 ## Waar staat wat
 
 | Map | Wat |
 |---|---|
-| `bench/` | De kern: verkeer omzetten, regels laten schrijven (`rules.py`), het programma dat controleert (`grfics.py`), nalezen (`review.py`) en de poort (`poort.py`) |
+| `bench/` | De kern: verkeer omzetten, regels laten schrijven (`rules.py`), het programma dat controleert (`grfics.py`), nalezen (`review.py`), de poort (`poort.py`), een opname controleren (`controleer.py`) en de regels voor de router (`router.py`) |
 | `scripts/` | `deployment.py` en zijn opdrachten; `dekking.py` en `wijzigingen.py` om regels los na te lezen |
 | `terraform/` | Het netwerk en de VM's op Educloud |
 | `data/` | Het voorbeeldbeleid, en je eigen opnames, beleid en goedgekeurde regels |
