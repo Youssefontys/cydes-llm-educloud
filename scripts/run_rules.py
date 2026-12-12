@@ -2,15 +2,19 @@
 # automatisch goedgekeurd worden of naar een mens gaan. Start via deployment.py bench, keuze regels.
 # Op de VM draait bench.rules met temperatuur 0, --repair 3 en --no-widen, zoals in de concluderende meting
 # (2026-12-07). De poort draait daarna hier, op de opgehaalde regels; hij heeft geen model nodig.
+# Goedgekeurd (door de poort, of door een mens die de leesbare lijst naleest en ja zegt) komen de regels in
+# data/regels.goedgekeurd.json, met wie, wanneer en waaruit; een kopie gaat naar data/goedgekeurd/. De volgende run
+# neemt dat bestand als vorige versie, zodat een mens daarna alleen de wijzigingen naleest.
 
 import datetime
+import getpass
 import json
 import shutil
 import subprocess
 import sys
 
 import deployment
-from deployment import MODEL_NAME, REPO, ask, output, stop
+from deployment import MODEL_NAME, REPO, ask, output, stop, yes
 
 sys.path.insert(0, str(REPO))
 from bench import datasets, poort  # noqa: E402  (alleen de standaardbibliotheek)
@@ -18,6 +22,20 @@ from bench import datasets, poort  # noqa: E402  (alleen de standaardbibliotheek
 # Een pad vanaf de root van de repo; geen spaties of tekens die iets anders kunnen betekenen.
 TEXT = r"net|[A-Za-z0-9._/-]{1,120}\.(md|txt)"
 RULES = r"geen|[A-Za-z0-9._/-]{1,120}\.json"
+APPROVED = REPO / "data" / "regels.goedgekeurd.json"
+ARCHIVE = REPO / "data" / "goedgekeurd"
+
+
+def approve(rules, by, model, text, source):
+    """Leg een goedgekeurde regelset vast: de huidige versie, en een kopie met de tijd erin."""
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    record = {"servers": rules["servers"],
+              "goedgekeurd": {"door": by, "wie": getpass.getuser() if by == "mens" else "de poort", "op": now,
+                              "model": model, "beleid": text, "regels": source}}
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    body = json.dumps(record, indent=1, ensure_ascii=False) + "\n"
+    (ARCHIVE / f"{now.replace(':', '-')}.json").write_text(body, encoding="utf-8")
+    APPROVED.write_text(body, encoding="utf-8")
 
 
 def run(ip, target, options):
@@ -36,7 +54,9 @@ def run(ip, target, options):
                    if p.name != "NALEZEN.md")
     # Je eigen beleid (een kopie van data/beleid.voorbeeld.md) als het er is; anders de nette tekst.
     text = "data/beleid.md" if (REPO / "data" / "beleid.md").is_file() else "net"
-    models, previous = output("ollama_models"), "geen"
+    models = output("ollama_models")
+    # De laatst goedgekeurde regels zijn de vorige versie; de eerste keer is er geen.
+    previous = APPROVED.relative_to(REPO).as_posix() if APPROVED.is_file() else "geen"
     name = f"{datetime.date.today().isoformat()}-regels"
     if deployment.INTERACTIVE:
         print("\n📄 De beleidsteksten: net (gemaakt uit het beleid van de opname), " + ", ".join(texts)
@@ -85,18 +105,40 @@ def run(ip, target, options):
     if subprocess.run([scp, *options, f"{target}:/opt/cydes/{remote}", str(local)], cwd=REPO).returncode != 0:
         stop("De regels ophalen werkte niet; ze staan nog op de VM in /opt/cydes/results/.")
     checked = datasets.load(local_guard)
+    done = None
     for line in local.read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
-        print(f"\n🧠 {row['model']}")
+        model = row["model"]
+        print(f"\n🧠 {model}")
         if not row.get("readable"):
             print("❌ Het antwoord van het model was niet te lezen. Probeer het opnieuw, of met een ander model.")
             continue
-        out = REPO / "results" / f"{name}-{row['model'].replace(':', '-').replace('/', '-')}.json"
+        out = REPO / "results" / f"{name}-{model.replace(':', '-').replace('/', '-')}.json"
         out.write_text(json.dumps({"servers": row["rules"]["servers"]}, indent=1) + "\n", encoding="utf-8")
         print(f"📝 De regels: {out.relative_to(REPO)}")
-        print(poort.describe(poort.gate(row["rules"], checked, previous_rules)))
+        result = poort.gate(row["rules"], checked, previous_rules)
+        if not result["approved"]:
+            print("\n" + poort.readable(row["rules"], result["marks"]) + "\n")
+        print(poort.describe(result))
+        source = out.relative_to(REPO).as_posix()
+        if done:
+            print(f"   (de regels van {done} zijn al goedgekeurd)")
+        elif result["approved"]:
+            approve(row["rules"], "poort", model, text, source)
+            done = model
+        elif not result["control"]["passed"]:
+            print("   Deze regels beoordelen de opname niet goed; goedkeuren kan niet. Maak het beleid duidelijker en probeer opnieuw.")
+        elif not deployment.INTERACTIVE:
+            print("   Zonder terminal keurt niemand goed; draai het opnieuw in een terminal, of lees na met python -m bench.poort.")
+        elif yes(f"✍️  Je hebt de regels hierboven nagelezen. Keur je de regels van {model} goed?"):
+            approve(row["rules"], "mens", model, text, source)
+            done = model
     if not finished:
         stop("Niet alle modellen zijn klaar; hierboven staat wat er al is.\n"
              "   💡 Opnieuw: python scripts/deployment.py bench regels", icon="⏸️")
-    print("\n🎉 Klaar. Keur je een regelset goed, geef hem de volgende keer op als vorige versie. Los nalezen kan ook:\n"
-          f"   python -m bench.poort <regels.json> --guard data/{guard} --previous <vorige.json>\n")
+    if done:
+        print(f"\n🎉 Goedgekeurd: de regels van {done} staan in {APPROVED.relative_to(REPO).as_posix()}. De volgende keer zijn ze de\n"
+              "   vorige versie, en leest een mens alleen wat er verandert.\n")
+    else:
+        print("\n🟡 Niets goedgekeurd. Maak het beleid duidelijker en draai het opnieuw. Los nalezen kan ook:\n"
+              f"   python -m bench.poort <regels.json> --guard data/{guard} --previous <vorige.json>\n")

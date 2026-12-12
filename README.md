@@ -22,12 +22,12 @@ veranderen kan met `python scripts/deployment.py profiel`.
 
 | Profiel | Voor wie | Wat er in je map staat |
 |---|---|---|
-| `gebruiken` | Je wilt regels laten schrijven uit je eigen beleid, op je eigen opname | `bench/`, `scripts/`, `terraform/` en een voorbeeldbeleid (`data/beleid.voorbeeld.md`). Het onderzoek, de metingen, de tests en de datasets van het onderzoek verdwijnen |
-| `neerzetten` | Je wilt alleen de omgeving op Educloud, zonder te meten | Alleen wat nodig is om neer te zetten en af te breken |
-| `alles` | Je wilt het onderzoek nalopen of verder ontwikkelen | Alles |
+| `beleid` | Je wilt je eigen beleid laten omzetten in regels, op je eigen opname | `bench/`, `scripts/`, `terraform/` en een voorbeeldbeleid (`data/beleid.voorbeeld.md`). Het onderzoek, de metingen, de tests en de datasets van het onderzoek verdwijnen |
+| `omgeving` | Je wilt alleen de omgeving op Educloud, zonder te meten | Alleen wat nodig is om neer te zetten en af te breken |
+| `onderzoek` | Je wilt het onderzoek nalopen of verder ontwikkelen | Alles |
 
 In een git-kloon verdwijnen de bestanden met `git sparse-checkout`: git ziet dat niet als een wijziging, `git pull`
-blijft werken, en met het profiel `alles` staat alles er weer. Zonder git (een zip) worden ze echt verwijderd.
+blijft werken, en met het profiel `onderzoek` staat alles er weer. Zonder git (een zip) worden ze echt verwijderd.
 
 ## Zo gebruik je de repo, stap voor stap
 
@@ -63,7 +63,7 @@ Eerst kies je het profiel, daarna `deploy`. Het script vraagt welke modellen (ad
 vandaan) en wie bij SSH mag. Terraform laat zien wat het gaat doen en begint pas als je `yes` typt. Dat duurt ongeveer
 10 minuten.
 
-Bij het profiel `gebruiken` maakt het script daarna meteen je eigen opname in GRFICS: eerst normaal verkeer, dan een
+Bij het profiel `beleid` maakt het script daarna meteen je eigen opname in GRFICS: eerst normaal verkeer, dan een
 paar aanvallen. Die opname is de controle waarop de poort de regels test. Later nog een opname maken kan met
 `python scripts/deployment.py data`.
 
@@ -79,9 +79,9 @@ het netwerk van GRFICSv3 (zie de bekende verbeterpunten).
 python scripts/deployment.py bench
 ```
 
-Kies `regels`. Het script neemt `data/beleid.md` als het er is, je opname als controle, en de modellen op de VM. Elk
-model schrijft één regelset, met hooguit drie keer herstellen als de regels fouten maken op de controle. Per model
-komen de regels in `results/<naam>-<model>.json`, met het besluit van de poort:
+Kies `regels`. Het script neemt `data/beleid.md` als het er is, je opname als controle, de modellen op de VM, en als
+vorige versie de laatst goedgekeurde regels (`data/regels.goedgekeurd.json`; de eerste keer zijn er geen). Elk model
+schrijft één regelset, met hooguit drie keer herstellen als de regels fouten maken op de controle. De poort beslist:
 
 | Stap | De vraag |
 |---|---|
@@ -89,12 +89,27 @@ komen de regels in `results/<naam>-<model>.json`, met het besluit van de poort:
 | Dekking | Staan de regels dingen toe die je normale verkeer nooit doet, en zijn dat dezelfde als in de vorige versie? |
 | Wijzigingen | Wat is er ruimer en wat strenger dan in de vorige versie? |
 
-Alle drie goed: automatisch goedgekeurd. Anders leest een mens alleen die punten na. De eerste keer is er geen vorige
-versie; dan leest een mens de hele lijst één keer na, met de punten van de dekking erbij. Keur je een regelset goed,
-geef hem de volgende keer op als vorige versie. Zonder VM kan ook:
+Alle drie goed: automatisch goedgekeurd. Anders ben jij aan de beurt. Het script laat de regels zien als lijst per
+apparaat, met ⚠ bij wat je moet nalezen:
+
+```
+PLC 192.168.95.2
+   HMI 192.168.90.107 mag verbinden, alleen lezen
+   192.168.90.6 mag verbinden, lezen en schrijven   ⚠ normaal verkeer doet dit nooit; nieuw ten opzichte van de vorige versie
+   engineering workstation 192.168.95.5 mag verbinden, lezen en schrijven   ⚠ normaal verkeer doet dit nooit
+   function codes 1, 3, 4, 5, 6, 15, 16   ⚠ 5, 6, 15, 16: normaal verkeer doet dit nooit
+   coils 0 tot en met 40
+```
+
+Daarna vraagt het of je de regels goedkeurt. Zeg je ja, dan komen ze in `data/regels.goedgekeurd.json`, met wie ze
+goedkeurde, wanneer, en uit welk beleid; een kopie gaat naar `data/goedgekeurd/`. De volgende keer zijn dat de vorige
+versie, en lees je alleen wat er verandert. De eerste keer is er geen vorige versie: dan lees je de hele lijst één keer
+na. Regels die de controle niet halen, kun je niet goedkeuren; maak dan het beleid duidelijker en probeer opnieuw.
+
+Dit werkt helemaal in de terminal, dus ook via SSH op een VM. Zonder `deployment.py` kan ook:
 
 ```bash
-python -m bench.poort results/<naam>-<model>.json --guard data/grfics-<opname>.json --previous <vorige.json>
+python -m bench.poort results/<naam>-<model>.json --guard data/grfics-<opname>.json --previous data/regels.goedgekeurd.json
 ```
 
 ### 6. Opruimen
@@ -112,9 +127,12 @@ Dit breekt de VM's en het netwerk af en kan niet ongedaan worden gemaakt. Haal e
   Modbus/TCP-netwerk, maar het omzetten van een opname gaat nog uit van de apparaten van GRFICSv3. Voor een eigen netwerk
   is een profiel per netwerk nodig (de rol van elk adres) en een import voor een willekeurige opname. Een ander protocol,
   zoals S7 of DNP3, vraagt daarna een eigen vertaling van het verkeer en een eigen vorm van het beleid.
+- **De goedgekeurde regels toepassen.** Het programma dat met de regels controleert (`bench/grfics.py`, `check`) is er,
+  maar er is nog geen opdracht die de goedgekeurde regels loslaat op een nieuwe opname of op live verkeer.
 - **Rommelige beleidsteksten** worden minder vaak goed omgezet. De poort vangt dat op, maar dan leest een mens meer na.
 - **Niet als geheel getest:** `deployment.py data` en `bench vergelijken`. De stappen erin zijn met de hand gedaan;
-  `bench regels` is van begin tot eind gedraaid.
+  `bench regels` is van begin tot eind gedraaid, ook het automatisch goedkeuren met een vorige versie; het
+  goedkeuren door een mens alleen in de tests.
 
 ## Als het misgaat
 
@@ -133,6 +151,6 @@ Dit breekt de VM's en het netwerk af en kan niet ongedaan worden gemaakt. Haal e
 | `bench/` | De kern: verkeer omzetten, regels laten schrijven (`rules.py`), het programma dat controleert (`grfics.py`), nalezen (`review.py`) en de poort (`poort.py`) |
 | `scripts/` | `deployment.py` en zijn opdrachten; `dekking.py` en `wijzigingen.py` om regels los na te lezen |
 | `terraform/` | Het netwerk en de VM's op Educloud |
-| `data/` | Het voorbeeldbeleid, en je eigen opnames en beleid |
-| `onderzoek/` | Het onderzoek: de [volledige handleiding](onderzoek/HANDLEIDING.md) met alle opties en metingen, en [per hoofdstuk van het verslag](onderzoek/README.md) wat er draaide (profiel `alles`) |
-| `docs/`, `results/`, `tests/` | Het logboek, de uitkomsten van de metingen en de tests (profiel `alles`) |
+| `data/` | Het voorbeeldbeleid, en je eigen opnames, beleid en goedgekeurde regels |
+| `onderzoek/` | Het onderzoek: de [volledige handleiding](onderzoek/HANDLEIDING.md) met alle opties en metingen, en [per hoofdstuk van het verslag](onderzoek/README.md) wat er draaide (profiel `onderzoek`) |
+| `docs/`, `results/`, `tests/` | Het logboek, de uitkomsten van de metingen en de tests (profiel `onderzoek`) |

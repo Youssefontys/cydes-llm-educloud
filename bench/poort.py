@@ -24,7 +24,7 @@ import json
 import pathlib
 import sys
 
-from . import datasets, review, rules as rules_
+from . import datasets, grfics, review, rules as rules_
 
 
 def load_rules(path):
@@ -64,8 +64,49 @@ def gate(written, guard, previous=None, new_version=None):
         change = {"passed": not found["wider"] and not found["narrower"] if new_version else None,
                   "wider": [text for _, text in found["wider"]], "narrower": [text for _, text in found["narrower"]]}
     approved = previous is not None and control["passed"] and coverage["passed"] and change["passed"] is not False
+    # Per onderdeel van de regels wat een mens erbij moet weten, voor readable(): wat normaal verkeer nooit doet, en
+    # wat nieuw of ruimer is dan in de vorige versie.
+    marks = {}
+    for key in keys:
+        marks.setdefault(key, []).append("normaal verkeer doet dit nooit")
+    if previous is not None and new_version:
+        for key in review.too_permissive(previous, written):
+            marks.setdefault(key, []).append("nieuw ten opzichte van de vorige versie")
     return {"approved": approved, "first_version": previous is None, "control": control, "coverage": coverage,
-            "changes": change}
+            "changes": change, "marks": marks}
+
+
+TABLE_NAMES = {"coils": "coils", "discrete_inputs": "discrete inputs", "holding_registers": "holding registers",
+               "input_registers": "input registers"}
+
+
+def _who(ip):
+    role = grfics.ROLES.get(ip)
+    return f"{role} {ip}" if role else ip
+
+
+def readable(rules, marks=None):
+    """De regels als lijst die een mens naleest, per apparaat, met ⚠ bij wat de poort aanwijst (marks uit gate())."""
+    marks = marks or {}
+    note = lambda notes: f"   ⚠ {'; '.join(notes)}" if notes else ""  # noqa: E731
+    out = []
+    for ip in sorted(rules["servers"], key=lambda i: (i != grfics.PLC, [int(x) if x.isdigit() else 0 for x in i.split(".")])):
+        s = rules["servers"][ip]
+        out.append(_who(ip) + note(marks.get((ip, "server"))))
+        if not s["clients"]:
+            out.append("   niemand mag verbinden")
+        for c, v in sorted(s["clients"].items()):
+            notes = marks.get((ip, f"client {c}"), []) + (marks.get((ip, f"write {c}"), []) if v["write"] else [])
+            out.append(f"   {_who(c)} mag verbinden, " + ("lezen en schrijven" if v["write"] else "alleen lezen") + note(notes))
+        codes = sorted(int(f) for f in s["functions"])
+        odd = [f for f in codes if (ip, f"function {f}") in marks]
+        line = "   function codes " + ", ".join(map(str, codes)) if codes else "   geen function codes"
+        if odd:
+            line += f"   ⚠ {', '.join(map(str, odd))}: " + "; ".join(sorted({n for f in odd for n in marks[(ip, f'function {f}')]}))
+        out.append(line)
+        for table, (lo, hi) in sorted(s["map"].items()):
+            out.append(f"   {TABLE_NAMES.get(table, table)} {lo} tot en met {hi}" + note(marks.get((ip, f"map {table}"))))
+    return "\n".join(out)
 
 
 def describe(result):
@@ -86,8 +127,7 @@ def describe(result):
             lines.append(f"{'✅' if w['passed'] else '❌'} Wijzigingen ten opzichte van de vorige versie: "
                          + ("geen" if w["passed"] else f"{len(w['wider'])} ruimer, {len(w['narrower'])} strenger"))
             lines += [f"   ruimer: {text}" for text in w["wider"]] + [f"   strenger: {text}" for text in w["narrower"]]
-    lines.append("🟢 Automatisch goedgekeurd." if result["approved"] else
-                 "🟡 Naar een mens: lees de punten hierboven na. Keur je de regels goed, geef ze de volgende keer op als vorige versie.")
+    lines.append("🟢 Automatisch goedgekeurd." if result["approved"] else "🟡 Naar een mens: lees de regels en de punten hierboven na.")
     return "\n".join(lines)
 
 
@@ -97,7 +137,10 @@ def main(argv=None):
     parser.add_argument("--guard", default="data/grfics-2026-11-17.json", help="de oude, gelabelde opname")
     parser.add_argument("--previous", help="de vorige goedgekeurde regels; zonder: de eerste versie")
     args = parser.parse_args(argv)
-    result = gate(load_rules(args.rules), datasets.load(args.guard), load_rules(args.previous) if args.previous else None)
+    written = load_rules(args.rules)
+    result = gate(written, datasets.load(args.guard), load_rules(args.previous) if args.previous else None)
+    if not result["approved"]:
+        print(readable(written, result["marks"]) + "\n")
     print(describe(result))
     return 0 if result["approved"] else 1
 

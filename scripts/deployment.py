@@ -1,6 +1,6 @@
 # Zet de omgeving voor de benchmark op Educloud neer, draait de benchmark, en breekt alles weer af.
 # Gebruik: python scripts/deployment.py          vraagt wat je wilt doen (de eerste keer eerst: wat wil je met de repo)
-#          python scripts/deployment.py profiel  gebruiken, neerzetten of alles: wat er in je map staat (profiel.py)
+#          python scripts/deployment.py profiel  beleid, omgeving of onderzoek: wat er in je map staat (profiel.py)
 #          python scripts/deployment.py deploy   modellen, grootte, GRFICS en SSH kiezen, dan terraform apply
 #          python scripts/deployment.py data     een nieuwe dataset uit GRFICS: opnemen, scenario's, omzetten
 #          python scripts/deployment.py bench    regels: de AI schrijft regels, de poort beslist (de werkende aanpak);
@@ -156,7 +156,7 @@ if __name__ == "__main__":
 
     import profiel
 
-    # Alleen de opdrachten waarvan het script er is: bij het profiel neerzetten zijn die om te meten weg.
+    # Alleen de opdrachten waarvan het script er is: bij het profiel omgeving zijn die om te meten weg.
     TARGETS = {name: importlib.import_module(module)
                for name, module in (("deploy", "deploy"), ("data", "run_data"), ("bench", "run_bench"), ("undo", "undo"))
                if (Path(__file__).parent / f"{module}.py").exists()}
@@ -177,8 +177,8 @@ if __name__ == "__main__":
         if choice not in TARGETS:
             stop(f"Onbekende keuze: {choice!r}. Kies {names}.", icon="🤔")
         TARGETS[choice].run()
-        # Bij gebruiken hoort een eigen opname; zonder kan de poort niet controleren. Na deploy dus meteen opnemen.
-        if (choice == "deploy" and profiel.current() == "gebruiken" and "data" in TARGETS
+        # Bij beleid hoort een eigen opname; zonder kan de poort niet controleren. Na deploy dus meteen opnemen.
+        if (choice == "deploy" and profiel.current() == "beleid" and "data" in TARGETS
                 and not list((REPO / "data").glob("grfics-*.json")) and output("grfics") == "true"):
             print("\n📼 Je hebt nog geen eigen opname; die maak ik nu, zodat de regels straks gecontroleerd kunnen worden.")
             TARGETS["data"].run()

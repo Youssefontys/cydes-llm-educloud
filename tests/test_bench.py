@@ -448,6 +448,13 @@ class Grfics(unittest.TestCase):
         self.assertFalse(bad["approved"])
         self.assertEqual(bad["changes"]["wider"], [f"192.168.90.6 may now contact {grfics.PLC} and write"])
         self.assertIn("192.168.90.6", poort.describe(bad))
+        # De leesbare lijst wijst de vervalste client aan, en de schrijfcodes die normaal verkeer nooit gebruikt.
+        lines = poort.readable(poisoned, bad["marks"]).splitlines()
+        self.assertEqual(lines[0], f"PLC {grfics.PLC}")
+        mark = next(line for line in lines if "192.168.90.6" in line)
+        self.assertIn("nieuw ten opzichte van de vorige versie", mark)
+        self.assertNotIn("⚠", next(line for line in lines if grfics.HMI in line))
+        self.assertIn("⚠ 5, 6, 15, 16", next(line for line in lines if "function codes" in line))
 
     def test_the_gate_reads_rules_or_a_dataset_and_exits_by_its_decision(self):
         from bench import poort, review
@@ -473,13 +480,32 @@ class Grfics(unittest.TestCase):
                   ("README.md", "requirements.txt", "scripts/deployment.py", "scripts/deploy.py", "scripts/undo.py", "scripts/profiel.py")]
         for name in profiel.HIDE:
             self.assertEqual([f for f in needed if profiel.hidden(f, name)], [], name)
-        self.assertEqual([f for f in files if profiel.hidden(f, "alles")], [])
-        kept = [f for f in files if not profiel.hidden(f, "gebruiken")]
+        self.assertEqual([f for f in files if profiel.hidden(f, "onderzoek")], [])
+        kept = [f for f in files if not profiel.hidden(f, "beleid")]
         self.assertIn("data/beleid.voorbeeld.md", kept)
         self.assertIn("scripts/run_rules.py", kept)
         self.assertFalse(any(f.startswith(("onderzoek/", "results/", "tests/", "data/grfics-")) for f in kept))
-        self.assertFalse(any(f.startswith("data/") for f in files if not profiel.hidden(f, "neerzetten")))
-        self.assertEqual(profiel.patterns("gebruiken")[0], "/*")
+        self.assertFalse(any(f.startswith("data/") for f in files if not profiel.hidden(f, "omgeving")))
+        self.assertEqual(profiel.patterns("beleid")[0], "/*")
+
+    def test_approving_records_who_when_and_keeps_a_copy(self):
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+        import profiel
+        import run_rules
+        from bench import poort, review
+        folder = pathlib.Path(tempfile.mkdtemp())
+        rules = review.rebuild(datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json")).raw_policy, [])
+        with mock.patch.object(run_rules, "APPROVED", folder / "regels.goedgekeurd.json"), \
+                mock.patch.object(run_rules, "ARCHIVE", folder / "goedgekeurd"):
+            run_rules.approve(rules, "mens", "m", "data/beleid.md", "results/x.json")
+        record = json.loads((folder / "regels.goedgekeurd.json").read_text(encoding="utf-8"))
+        self.assertEqual((record["goedgekeurd"]["door"], record["goedgekeurd"]["beleid"]), ("mens", "data/beleid.md"))
+        self.assertEqual(poort.load_rules(str(folder / "regels.goedgekeurd.json")), {"servers": rules["servers"]})
+        self.assertEqual(len(list((folder / "goedgekeurd").iterdir())), 1)
+        # Een profiel met een oude naam wordt nog gelezen.
+        with mock.patch.object(profiel, "PROFILE_FILE", folder / ".profiel"):
+            (folder / ".profiel").write_text("gebruiken\n", encoding="utf-8")
+            self.assertEqual(profiel.current(), "beleid")
 
     def test_coverage_points_at_rules_wider_than_normal_traffic(self):
         from bench import review, rules
