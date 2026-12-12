@@ -462,6 +462,25 @@ class Grfics(unittest.TestCase):
             empty.write_text("{}", encoding="utf-8")
             poort.load_rules(str(empty))
 
+    def test_every_profile_keeps_what_deploying_needs(self):
+        import subprocess
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+        import profiel
+        files = subprocess.run(["git", "ls-files"], cwd=pathlib.Path(__file__).parent.parent, capture_output=True, text=True).stdout.split()
+        if not files:
+            self.skipTest("geen git")
+        needed = [f for f in files if f.startswith(("bench/", "terraform/")) or f in
+                  ("README.md", "requirements.txt", "scripts/deployment.py", "scripts/deploy.py", "scripts/undo.py", "scripts/profiel.py")]
+        for name in profiel.HIDE:
+            self.assertEqual([f for f in needed if profiel.hidden(f, name)], [], name)
+        self.assertEqual([f for f in files if profiel.hidden(f, "alles")], [])
+        kept = [f for f in files if not profiel.hidden(f, "gebruiken")]
+        self.assertIn("data/beleid.voorbeeld.md", kept)
+        self.assertIn("scripts/run_rules.py", kept)
+        self.assertFalse(any(f.startswith(("onderzoek/", "results/", "tests/", "data/grfics-")) for f in kept))
+        self.assertFalse(any(f.startswith("data/") for f in files if not profiel.hidden(f, "neerzetten")))
+        self.assertEqual(profiel.patterns("gebruiken")[0], "/*")
+
     def test_coverage_points_at_rules_wider_than_normal_traffic(self):
         from bench import review, rules
         d = datasets.load(str(pathlib.Path(__file__).parent.parent / "data" / "grfics-2026-11-17.json"))

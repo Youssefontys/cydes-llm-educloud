@@ -2,7 +2,7 @@
 
 Dit project gebruikt twee datasets die qua herkomst fundamenteel verschillend zijn. Dit document legt vast hoe elke
 dataset is gemaakt, zodat het verschil tussen "echt opgenomen" en "verzonnen" niet verloren gaat. Zie ook
-[../README.md](../README.md) voor de taak zelf en de metingen die erop draaien.
+[../onderzoek/HANDLEIDING.md](../onderzoek/HANDLEIDING.md) voor de taak zelf en de metingen die erop draaien.
 
 | | GRFICS-dataset (`data/grfics-*.json`) | Synthetische dataset (`bench/modbus.py`) |
 |---|---|---|

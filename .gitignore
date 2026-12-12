@@ -14,3 +14,6 @@ __pycache__/
 
 # Ruwe opnames van GRFICS: groot, en de dataset noemt hun hash.
 data/raw/
+
+# Het gekozen profiel (scripts/profiel.py): per kloon, niet in git.
+.profiel

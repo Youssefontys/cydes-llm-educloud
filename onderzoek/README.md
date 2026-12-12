@@ -28,7 +28,7 @@ Per hoofdstuk van het verslag: wat er draaide, waar de uitkomsten staan en waar 
 | De concluderende meting | `ketens/keten18.sh`, beoordeeld met `proeven/conclusie.py` | `2026-12-07-conclusie*`, `keten18.log` | Vooraf vastgelegd: de concluderende meting; Gemeten: de concluderende meting |
 
 De metingen van vóór 30 november (de modelkeuze, de eerste metingen) draaiden met losse opdrachten; die staan in de
-README onder [Metingen](../README.md#metingen).
+README onder [Metingen](HANDLEIDING.md#metingen).
 
 ## Een keten opnieuw draaien
 

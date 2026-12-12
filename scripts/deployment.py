@@ -1,5 +1,6 @@
 # Zet de omgeving voor de benchmark op Educloud neer, draait de benchmark, en breekt alles weer af.
-# Gebruik: python scripts/deployment.py          vraagt wat je wilt doen
+# Gebruik: python scripts/deployment.py          vraagt wat je wilt doen (de eerste keer eerst: wat wil je met de repo)
+#          python scripts/deployment.py profiel  gebruiken, neerzetten of alles: wat er in je map staat (profiel.py)
 #          python scripts/deployment.py deploy   modellen, grootte, GRFICS en SSH kiezen, dan terraform apply
 #          python scripts/deployment.py data     een nieuwe dataset uit GRFICS: opnemen, scenario's, omzetten
 #          python scripts/deployment.py bench    regels: de AI schrijft regels, de poort beslist (de werkende aanpak);
@@ -151,26 +152,35 @@ def output(name):
 
 
 if __name__ == "__main__":
-    import deploy
-    import run_bench
-    import run_data
-    import undo
+    import importlib
 
-    TARGETS = {"deploy": deploy, "data": run_data, "bench": run_bench, "undo": undo}
+    import profiel
+
+    # Alleen de opdrachten waarvan het script er is: bij het profiel neerzetten zijn die om te meten weg.
+    TARGETS = {name: importlib.import_module(module)
+               for name, module in (("deploy", "deploy"), ("data", "run_data"), ("bench", "run_bench"), ("undo", "undo"))
+               if (Path(__file__).parent / f"{module}.py").exists()}
+    TARGETS["profiel"] = profiel
+    names = ", ".join(TARGETS)
     print("\n🤖 CyDES: een LLM met beperkte middelen een validatietaak laten doen, op Educloud")
     print("👋 Ik loop met je door de vragen. Enter kiest wat tussen [ ] staat.\n")
-    if len(sys.argv) > 1:
-        choice = sys.argv[1]
-    elif INTERACTIVE:
-        try:
-            choice = ask("🧭 Wat wil je doen? deploy, data, bench of undo", "deploy", r"deploy|data|bench|undo")
-        except KeyboardInterrupt:
-            stop("Gestopt met Ctrl+C; er is niets gedaan.", icon="✋")
-    else:
-        choice = "deploy"
-    if choice not in TARGETS:
-        stop(f"Onbekende keuze: {choice!r}. Kies deploy, data, bench of undo.", icon="🤔")
     try:
+        # Vraag 1, de eerste keer: wat wil je met deze repo? (scripts/profiel.py)
+        if profiel.current() is None and sys.argv[1:2] != ["profiel"]:
+            profiel.run(first=True)
+        if len(sys.argv) > 1:
+            choice = sys.argv[1]
+        elif INTERACTIVE:
+            choice = ask(f"🧭 Wat wil je doen? {names}", "deploy", "|".join(TARGETS))
+        else:
+            choice = "deploy"
+        if choice not in TARGETS:
+            stop(f"Onbekende keuze: {choice!r}. Kies {names}.", icon="🤔")
         TARGETS[choice].run()
+        # Bij gebruiken hoort een eigen opname; zonder kan de poort niet controleren. Na deploy dus meteen opnemen.
+        if (choice == "deploy" and profiel.current() == "gebruiken" and "data" in TARGETS
+                and not list((REPO / "data").glob("grfics-*.json")) and output("grfics") == "true"):
+            print("\n📼 Je hebt nog geen eigen opname; die maak ik nu, zodat de regels straks gecontroleerd kunnen worden.")
+            TARGETS["data"].run()
     except KeyboardInterrupt:
         stop("Gestopt met Ctrl+C. Wat al gedaan was blijft staan; opnieuw draaien gaat daar verder.", icon="✋")

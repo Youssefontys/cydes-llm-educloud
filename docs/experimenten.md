@@ -2,7 +2,7 @@
 
 Dit document is het logboek van de zoektocht naar de beste manier om qwen2.5:3b de validatietaak te laten doen —
 los van [methodologie.md](methodologie.md) (dat gaat over de data), en los van de eindtabellen in de README onder
-["Metingen"](../README.md#metingen) (dat zijn de metingen die tellen). Hier staat waarom we iets probeerden, wat
+["Metingen"](../onderzoek/HANDLEIDING.md#metingen) (dat zijn de metingen die tellen). Hier staat waarom we iets probeerden, wat
 de uitkomst was, en wat dat betekent voor de volgende stap.
 
 ## Welke maatstaf telt

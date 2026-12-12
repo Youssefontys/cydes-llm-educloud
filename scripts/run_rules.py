@@ -23,11 +23,20 @@ RULES = r"geen|[A-Za-z0-9._/-]{1,120}\.json"
 def run(ip, target, options):
     found = sorted((REPO / "data").glob("grfics-*.json"))
     if not found:
-        stop("Er staat nog geen opname in data/.\n   💡 Een nieuwe opname: python scripts/deployment.py data")
+        # Zonder opname kan de poort niet controleren: eerst een eigen opname maken (deployment.py data).
+        print("\n📼 Er is nog geen opname om de regels mee te controleren; die maak ik nu eerst.")
+        import run_data
+        run_data.run()
+        found = sorted((REPO / "data").glob("grfics-*.json"))
+        if not found:
+            stop("Er staat nog steeds geen opname in data/.")
     # De opname van 17-11 is de controle uit het onderzoek; anders de oudste die er is.
     guard = "grfics-2026-11-17.json" if (REPO / "data" / "grfics-2026-11-17.json").exists() else found[0].name
-    texts = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "data").glob("beleid*/*.md") if p.name != "NALEZEN.md")
-    text, models, previous = "net", output("ollama_models"), "geen"
+    texts = sorted(p.relative_to(REPO).as_posix() for pattern in ("*.md", "beleid*/*.md") for p in (REPO / "data").glob(pattern)
+                   if p.name != "NALEZEN.md")
+    # Je eigen beleid (een kopie van data/beleid.voorbeeld.md) als het er is; anders de nette tekst.
+    text = "data/beleid.md" if (REPO / "data" / "beleid.md").is_file() else "net"
+    models, previous = output("ollama_models"), "geen"
     name = f"{datetime.date.today().isoformat()}-regels"
     if deployment.INTERACTIVE:
         print("\n📄 De beleidsteksten: net (gemaakt uit het beleid van de opname), " + ", ".join(texts)
