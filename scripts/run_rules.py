@@ -5,8 +5,9 @@
 # Goedgekeurd (door de poort, of door een mens die de leesbare lijst naleest en ja zegt) komen de regels in
 # data/regels.goedgekeurd.json, met wie, wanneer en waaruit; een kopie gaat naar data/goedgekeurd/. De volgende run
 # neemt dat bestand als vorige versie, zodat een mens daarna alleen de wijzigingen naleest.
-# Daarna, met de goedgekeurde regels: een opname controleren (bench/controleer.py), of de regels in de router van
-# GRFICSv3 zetten: Suricata slaat alarm, en wie wil blokkeert ook met iptables (bench/router.py).
+# Daarna, met de goedgekeurde regels: live meekijken met het verkeer van de PLC (bench/live.py, de standaard), een
+# opname controleren (bench/controleer.py), of de regels in de router van GRFICSv3 zetten: Suricata slaat alarm, en wie
+# wil blokkeert ook met iptables (bench/router.py).
 
 import datetime
 import getpass
@@ -19,7 +20,7 @@ import deployment
 from deployment import MODEL_NAME, REPO, ask, check_tools, output, ssh_options, stop, yes
 
 sys.path.insert(0, str(REPO))
-from bench import controleer, datasets, poort, router  # noqa: E402  (alleen de standaardbibliotheek)
+from bench import controleer, datasets, live, poort, router  # noqa: E402  (alleen de standaardbibliotheek)
 
 # Een pad vanaf de root van de repo; geen spaties of tekens die iets anders kunnen betekenen.
 TEXT = r"net|[A-Za-z0-9._/-]{1,120}\.(md|txt)"
@@ -165,20 +166,42 @@ def use_rules(ip):
     """Stap 4: wat je met de goedgekeurde regels doet."""
     rules = poort.load_rules(APPROVED)
     if not deployment.INTERACTIVE:
-        print(f"💡 Met de goedgekeurde regels: python -m bench.controleer data/raw/<opname>, of python -m bench.router {APPROVED.relative_to(REPO).as_posix()}")
+        print("💡 Met de goedgekeurde regels: python -m bench.live, python -m bench.controleer data/raw/<opname>, of python -m bench.router "
+              + APPROVED.relative_to(REPO).as_posix())
         return
     print("\n🛡️  Wat doe je met de goedgekeurde regels?\n"
+          "   live     meekijken met al het verkeer van de PLC, en alarm slaan bij een overtreding (Ctrl+C stopt)\n"
           "   opname   een opname controleren: wie breekt welke regel, en is elke aanval gevangen\n"
           "   router   in de IDS van de router zetten (Suricata: alleen alarm), en wie wil blokkeert ook met iptables\n"
           "   uit      de regels weer van de router halen\n"
           "   klaar    niets meer")
-    choice = "opname"
+    choice = "live"
     while True:
-        choice = ask("🛡️  Kies opname, router, uit of klaar", choice, r"opname|router|uit|klaar")
+        choice = ask("🛡️  Kies live, opname, router, uit of klaar", choice, r"live|opname|router|uit|klaar")
         if choice == "klaar":
             return
-        {"opname": check_recording, "router": to_router, "uit": off_router}[choice](rules, ip)
+        {"live": watch_live, "opname": check_recording, "router": to_router, "uit": off_router}[choice](rules, ip)
         choice = "klaar"
+
+
+# Op de GRFICS-VM, in de netwerknaamruimte van de PLC (zoals bench/collect.py opneemt): al het Modbus-verkeer van de
+# PLC, ook binnen het ICS-netwerk. -U: elk pakket meteen; -w -: als pcap naar ssh. Vaste tekst, geen invoer erin.
+CAPTURE = ("sudo nsenter -t $(sudo docker inspect -f '{{.State.Pid}}' plc) -n "
+           "tcpdump -i eth1 -nn -U -w - 'tcp port 502' 2>/dev/null")
+
+
+def watch_live(rules, ip, seconds=None):
+    if output("grfics") != "true":
+        print("❌ GRFICSv3 staat niet aan in deze omgeving.")
+        return None
+    options = ["-p", "2222", *ssh_options()]
+    proc = subprocess.Popen([shutil.which("ssh"), *options, f"ubuntu@{ip}", CAPTURE], stdout=subprocess.PIPE, cwd=REPO)
+    try:
+        result = live.watch(rules, proc.stdout, lambda line: print(line, flush=True), seconds)
+    finally:
+        proc.terminate()
+    print(f"✋ Gestopt: {result['requests']} verzoeken gecontroleerd, {sum(result['violations'].values())} overtredingen.")
+    return result
 
 
 def check_recording(rules, ip):

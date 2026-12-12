@@ -245,7 +245,7 @@ class Grfics(unittest.TestCase):
                         self.assertEqual(grfics.check(policy, [read]), [], what)
                         self.assertEqual(grfics.check(policy, [write]), [rule], what)
                     else:
-                        fc, addr, count, _ = pcap._request(bytes.fromhex(step))
+                        fc, addr, count, _ = pcap.parse_request(bytes.fromhex(step))
                         t = {"src": src, "dst": grfics.PLC, "fc": fc, "addr": addr, "count": count}
                         self.assertEqual(grfics.check(policy, [t]), [rule], what)
 
@@ -587,6 +587,26 @@ class Grfics(unittest.TestCase):
         self.assertEqual((write["addr"], write["count"], write["values"]), (1, 1, [5]))
         self.assertEqual(next(r for r in rows if r["fc"] == 1)["count"], 41)
         self.assertEqual([r["t"] for r in rows], sorted(r["t"] for r in rows))
+
+    def test_live_reads_a_stream_like_the_offline_check_and_merges_repeats(self):
+        import io
+        from bench import live
+        raw, marks = grfics_traffic(seconds=2)
+        rows = pcap.transactions(raw)
+        policy = grfics.derive_policy([r for r in rows if r["t"] < marks["baseline_until"]])
+        streamed = list(live.requests(io.BytesIO(raw)))
+        self.assertEqual([(r["src"], r["fc"], r["addr"]) for r in streamed], [(r["src"], r["fc"], r["addr"]) for r in rows])
+        lines = []
+        result = live.watch(policy, io.BytesIO(raw), lines.append)
+        offline = [r for r in rows if grfics.check(policy, [r])]
+        self.assertEqual(sum(result["violations"].values()), len(offline))
+        self.assertEqual(result["requests"], len(rows))
+        self.assertEqual(sum(line.startswith("🚨") for line in lines), len(offline))
+        # Dezelfde pakketten nog een keer (retransmissies) tellen niet dubbel.
+        twice = raw + raw[24:]
+        lines = []
+        self.assertEqual(sum(live.watch(policy, io.BytesIO(twice), lines.append)["violations"].values()), len(offline))
+        self.assertEqual(list(live.requests(io.BytesIO(b""))), [])
 
     def test_policy_comes_from_the_baseline(self):
         raw, marks = grfics_traffic()

@@ -121,9 +121,23 @@ naartoe):
 
 | Keuze | Wat er gebeurt |
 |---|---|
+| `live` (standaard) | Meekijken met al het verkeer van de PLC, ook binnen het ICS-netwerk, terwijl het binnenkomt. Een overtreding verschijnt meteen; dezelfde overtreding binnen 10 seconden telt het programma, en elke 30 seconden komt er een overzicht. Ctrl+C stopt |
 | `opname` | Een opname controleren: een nieuwe (het script neemt dan normaal verkeer en een paar aanvallen op in GRFICS) of een bestaande. Een gewoon programma loopt elk verzoek langs met je regels, en zegt per overtreding wie, wat en welke regel, of elke aanval gevangen is, en of er alarm was op normaal verkeer |
 | `router` | De regels in de IDS van de router van GRFICSv3 zetten (Suricata): die slaat dan alarm, en blokkeert niets. Daarna kun je ook laten blokkeren met iptables: op poort 502 laat de router dan alleen door wie in de regels staat. Het script laat eerst zien wat het wordt, en blokkeert pas na een extra ja |
 | `uit` | De regels weer van de router halen, ook het blokkeren |
+
+Zo ziet live meekijken eruit (getest op de VM, met een aanval vanaf de Kali en twee vanaf het werkstation):
+
+```
+👀 Live meekijken bij de PLC. Ctrl+C stopt.
+🚨 09:37:03  Kali 192.168.90.6 → PLC 192.168.95.2, fc 3   onbekende client: Kali 192.168.90.6 mag PLC 192.168.95.2 niet benaderen
+🚨 09:37:04  engineering workstation 192.168.95.5 → PLC 192.168.95.2, fc 43   verboden function code: function code 43 mag niet op PLC 192.168.95.2
+🚨 09:37:04  engineering workstation 192.168.95.5 → PLC 192.168.95.2, fc 3   buiten de registers: holding registers 20-21 valt buiten 10-13
+   … 3178 verzoeken, 3 overtredingen
+```
+
+Er zit geen AI in het meekijken: een gewoon programma controleert elk verzoek met de goedgekeurde regels. Daarom speelt
+het contextvenster geen rol, en houdt het al het verkeer bij (zo'n 110 verzoeken per seconde bij de PLC van GRFICS).
 
 Zo ziet de controle van een opname eruit:
 
@@ -139,14 +153,16 @@ Zo ziet de controle van een opname eruit:
 Zonder `deployment.py`:
 
 ```bash
+ssh -p 2222 ubuntu@<adres> "sudo nsenter -t \$(sudo docker inspect -f '{{.State.Pid}}' plc) -n tcpdump -i eth1 -nn -U -w - 'tcp port 502' 2>/dev/null" \
+    | python -m bench.live --regels data/regels.goedgekeurd.json
 python -m bench.controleer data/raw/<opname> --regels data/regels.goedgekeurd.json
 python -m bench.router data/regels.goedgekeurd.json              # de Suricata-regels
 python -m bench.router data/regels.goedgekeurd.json --iptables   # de iptables-opdrachten
 ```
 
 Suricata zit in de router en ziet dus alleen verkeer tussen de DMZ en het ICS-netwerk, zoals de HMI en de Kali naar de
-PLC. Het werkstation, de PLC en de veldapparaten praten binnen het ICS-netwerk buiten de router om; dat verkeer ziet de
-controle van een opname wel.
+PLC. Het werkstation, de PLC en de veldapparaten praten binnen het ICS-netwerk buiten de router om; dat verkeer zien
+live meekijken en de controle van een opname wel, want die kijken bij de PLC zelf.
 
 ### 7. Opruimen
 
@@ -163,16 +179,17 @@ Dit breekt de VM's en het netwerk af en kan niet ongedaan worden gemaakt. Haal e
   Modbus/TCP-netwerk, maar het omzetten van een opname gaat nog uit van de apparaten van GRFICSv3. Voor een eigen netwerk
   is een profiel per netwerk nodig (de rol van elk adres) en een import voor een willekeurige opname. Een ander protocol,
   zoals S7 of DNP3, vraagt daarna een eigen vertaling van het verkeer en een eigen vorm van het beleid.
-- **Live meekijken bij de PLC.** Een opname controleren kan, en Suricata in de router kijkt live mee met het verkeer
-  tussen de netwerken. Live meekijken met al het verkeer van de PLC, ook binnen het ICS-netwerk, komt hierna. Omdat
-  een gewoon programma controleert en niet de AI, speelt het contextvenster daarbij geen rol.
+- **Live meekijken slaat alleen alarm.** Het blokkeert niets en bewaart de alarmen niet; het is een venster in de
+  terminal. Alarmen doorsturen (bijvoorbeeld naar Wazuh, dat GRFICSv3 met `--profile siem` meebrengt) of laten
+  doordraaien als dienst, is een volgende stap.
 - **Suricata en de rand van de registers.** Een verzoek dat binnen de registermap begint en eroverheen loopt, ziet de
   Suricata-regel niet, want daarvoor moet hij rekenen met het aantal registers. Op de opname van 7 december ving Suricata
   daardoor 17 van de 20 aanvallen, zonder vals alarm; de controle van een opname ving ze alle 20.
 - **Blokkeren met iptables** kan het webscherm van de router overschrijven, en bij een herstart van de router is het weg.
 - **Rommelige beleidsteksten** worden minder vaak goed omgezet. De poort vangt dat op, maar dan leest een mens meer na.
 - **Niet als geheel getest:** `opname` en `tests`. De stappen erin zijn met de hand gedaan. Op de VM gedraaid: regels
-  schrijven en automatisch goedkeuren met een vorige versie, de controle van een opname, Suricata in de router (met een
+  schrijven en automatisch goedkeuren met een vorige versie, live meekijken (drie aanvallen gemeld, geen vals alarm op
+  bijna 5.000 normale verzoeken), de controle van een opname, Suricata in de router (met een
   echt alarm op de Kali) en blokkeren met iptables (de Kali kwam er niet meer door, de bestaande verbinding van de HMI liep door). Goedkeuren door een
   mens alleen in de tests.
 
@@ -191,7 +208,7 @@ Dit breekt de VM's en het netwerk af en kan niet ongedaan worden gemaakt. Haal e
 
 | Map | Wat |
 |---|---|
-| `bench/` | De kern: verkeer omzetten, regels laten schrijven (`rules.py`), het programma dat controleert (`grfics.py`), nalezen (`review.py`), de poort (`poort.py`), een opname controleren (`controleer.py`) en de regels voor de router (`router.py`) |
+| `bench/` | De kern: verkeer omzetten, regels laten schrijven (`rules.py`), het programma dat controleert (`grfics.py`), nalezen (`review.py`), de poort (`poort.py`), live meekijken (`live.py`), een opname controleren (`controleer.py`) en de regels voor de router (`router.py`) |
 | `scripts/` | `deployment.py` en zijn opdrachten; `dekking.py` en `wijzigingen.py` om regels los na te lezen |
 | `terraform/` | Het netwerk en de VM's op Educloud |
 | `data/` | Het voorbeeldbeleid, en je eigen opnames, beleid en goedgekeurde regels |

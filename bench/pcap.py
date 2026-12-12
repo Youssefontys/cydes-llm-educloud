@@ -16,7 +16,8 @@ LINKTYPES = {1: 14, 113: 16, 276: 20}  # Ethernet, Linux cooked (SLL), SLL2: len
 WRITE_CODES = (5, 6, 15, 16, 23)
 
 
-def _packets(data):
+def header(data):
+    """De kop van een pcap (24 bytes): (endian, nanoseconden, linktype)."""
     magic = data[:4]
     if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"):
         endian = "<"
@@ -28,6 +29,11 @@ def _packets(data):
     linktype = struct.unpack(endian + "I", data[20:24])[0]
     if linktype not in LINKTYPES:
         raise ValueError(f"linktype {linktype} wordt niet gelezen")
+    return endian, nano, linktype
+
+
+def _packets(data):
+    endian, nano, linktype = header(data)
     offset = 24
     while offset + 16 <= len(data):
         sec, frac, caplen, _ = struct.unpack(endian + "IIII", data[offset:offset + 16])
@@ -36,35 +42,43 @@ def _packets(data):
         yield sec + frac / (1e9 if nano else 1e6), linktype, frame
 
 
+def segment(linktype, frame):
+    """(bron-ip, bronpoort, doel-ip, doelpoort, seq, payload) van één TCP-segment met inhoud, of None."""
+    head = LINKTYPES[linktype]
+    if linktype == 1:
+        ethertype = struct.unpack(">H", frame[12:14])[0]
+        if ethertype == 0x8100:  # VLAN-tag
+            ethertype, head = struct.unpack(">H", frame[16:18])[0], 18
+    elif linktype == 113:
+        ethertype = struct.unpack(">H", frame[14:16])[0]
+    else:
+        ethertype = struct.unpack(">H", frame[0:2])[0]
+    if ethertype != 0x0800:
+        return None
+    ip = frame[head:]
+    if len(ip) < 20 or ip[9] != 6:
+        return None
+    ihl = (ip[0] & 0x0F) * 4
+    total = struct.unpack(">H", ip[2:4])[0]
+    tcp = ip[ihl:total]
+    if len(tcp) < 20:
+        return None
+    sport, dport, seq = struct.unpack(">HHI", tcp[0:8])
+    payload = tcp[(tcp[12] >> 4) * 4:]
+    if not payload:
+        return None
+    return str(ipaddress.IPv4Address(ip[12:16])), sport, str(ipaddress.IPv4Address(ip[16:20])), dport, seq, payload
+
+
 def _segments(data):
     """(tijd, bron-ip, bronpoort, doel-ip, doelpoort, seq, payload) per TCP-segment met inhoud."""
     for t, linktype, frame in _packets(data):
-        head = LINKTYPES[linktype]
-        if linktype == 1:
-            ethertype = struct.unpack(">H", frame[12:14])[0]
-            if ethertype == 0x8100:  # VLAN-tag
-                ethertype, head = struct.unpack(">H", frame[16:18])[0], 18
-        elif linktype == 113:
-            ethertype = struct.unpack(">H", frame[14:16])[0]
-        else:
-            ethertype = struct.unpack(">H", frame[0:2])[0]
-        if ethertype != 0x0800:
-            continue
-        ip = frame[head:]
-        if len(ip) < 20 or ip[9] != 6:
-            continue
-        ihl = (ip[0] & 0x0F) * 4
-        total = struct.unpack(">H", ip[2:4])[0]
-        tcp = ip[ihl:total]
-        if len(tcp) < 20:
-            continue
-        sport, dport, seq = struct.unpack(">HHI", tcp[0:8])
-        payload = tcp[(tcp[12] >> 4) * 4:]
-        if payload:
-            yield t, str(ipaddress.IPv4Address(ip[12:16])), sport, str(ipaddress.IPv4Address(ip[16:20])), dport, seq, payload
+        found = segment(linktype, frame)
+        if found:
+            yield (t, *found)
 
 
-def _frames(payload):
+def frames(payload):
     """De Modbus-frames in één TCP-payload: (transactie-id, unit, pdu)."""
     offset = 0
     while offset + 8 <= len(payload):
@@ -75,7 +89,7 @@ def _frames(payload):
         offset += 6 + length
 
 
-def _request(pdu):
+def parse_request(pdu):
     fc, body = pdu[0], pdu[1:]
     addr = count = values = None
     try:
@@ -106,11 +120,11 @@ def transactions(data, port=502):
         if (src, sport, dst, dport, seq) in seen:  # een herhaald segment (retransmissie)
             continue
         seen.add((src, sport, dst, dport, seq))
-        for tid, unit, pdu in _frames(payload):
+        for tid, unit, pdu in frames(payload):
             if not pdu:
                 continue
             if dport == port:
-                fc, addr, count, values = _request(pdu)
+                fc, addr, count, values = parse_request(pdu)
                 requests[(src, sport, dst, tid)] = {"t": round(t, 3), "src": src, "dst": dst, "unit": unit, "fc": fc,
                                                     "addr": addr, "count": count, "values": values, "exception": None}
             elif sport == port:
