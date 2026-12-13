@@ -207,6 +207,7 @@ maakte, blijft: je beleid, opnames en goedgekeurde regels in `data/`, en de uitk
 | `ssh: connect to host ... Connection timed out` | De VPN staat uit, of je adres valt buiten het SSH-bereik dat je bij `omgeving` opgaf |
 | `Er is nog niets uitgerold` | Eerst `python scripts/deployment.py omgeving` |
 | `GRFICSv3 staat niet aan` | `omgeving` opnieuw, en kies bij GRFICSv3 ja |
+| `FOUT bij: ...` tijdens `omgeving` | Een stap op een VM ging mis; de laatste regels van het log staan erbij. Het hele log: `/var/log/cydes-bootstrap.log` op de VM met Ollama, `~/cydes-grfics.log` (van root) op de GRFICS-VM |
 | `Niet in Ollama: ...` | Het model staat niet op de VM; voeg het toe bij `omgeving` |
 | `De regels in de router zetten werkte niet` | Draait GRFICS? `ssh -p 2222 ubuntu@<adres>`, dan `sudo docker ps` |
 

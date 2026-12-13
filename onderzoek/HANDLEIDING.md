@@ -298,6 +298,22 @@ Handig op de VM met Ollama:
 Op de GRFICS-VM: `cd /opt/grfics && sudo docker compose ps` laat zien of de fabriek draait (PLC, HMI, EWS, Kali,
 router, simulatie).
 
+Wat het installeren op de VM's precies deed, staat in een logbestand: `/var/log/cydes-bootstrap.log` op de VM met
+Ollama, `~/cydes-grfics.log` (van root) op de GRFICS-VM. Terraform laat alleen één regel per stap zien.
+
+De schermen van GRFICS bereik je met een SSH-tunnel naar de GRFICS-VM, bijvoorbeeld
+`ssh -p 2222 -L 6081:localhost:6081 ubuntu@<adres>` en dan `http://localhost:6081`:
+
+| Poort | Wat |
+|---|---|
+| 80 | de simulatie (3D-proces) |
+| 8080 | de PLC |
+| 6080 | het werkstation (noVNC) |
+| 6081 | de HMI (ScadaLTS) |
+| 6088 | de Kali (noVNC) |
+| 8888 | Caldera |
+| 5601 | het dashboard van Wazuh (alleen met `--profile siem`) |
+
 ### 6. Een eigen dataset opnemen (`data`, optioneel)
 
 Alleen nodig als je nieuw verkeer wilt; de datasets van 17-11, 27-11 en 30-11 staan al in `data/`.

@@ -8,53 +8,70 @@
 # ICS-netwerken (b-ics-net, c-dmz-net). Lukt dit niet, dan heeft de rest van dit script geen
 # zin, en wil je dat in een duidelijke foutmelding zien, niet begraven in een mislukte
 # docker-compose-up na tien minuten wachten.
-set -eu
+#
+# Terraform zet elke regel van dit script in je terminal, ook de voortgangsbalken van apt en docker compose pull, die
+# zichzelf overschrijven; naast het script op de andere VM werd dat een onleesbare brij (2026-12-13). Daarom één regel
+# per stap, en de details in een logbestand. Gaat een stap mis, dan komen de laatste regels van dat log in beeld.
+set -euo pipefail
 
 GRFICS_SIEM="${GRFICS_SIEM:-no}"
+LOG="${HOME}/cydes-grfics.log"
+: > "${LOG}"
 
-sudo cloud-init status --wait || true
+step() {
+  local what="$1"
+  shift
+  echo "• ${what}"
+  if ! "$@" >> "${LOG}" 2>&1; then
+    echo "  FOUT bij: ${what}. De laatste regels van ${LOG} op deze VM:"
+    tail -n 15 "${LOG}" | sed 's/^/    /'
+    exit 1
+  fi
+}
 
-sudo apt-get update -y
-sudo apt-get install -y ca-certificates curl gnupg git iproute2 vlan
+wait_boot() { sudo cloud-init status --wait || true; }
+packages() {
+  sudo DEBIAN_FRONTEND=noninteractive apt-get update -y &&
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg git iproute2 vlan
+}
+step "Wachten tot de VM klaar is met opstarten" wait_boot
+step "Pakketten installeren" packages
 
 IFACE=$(ip -o route get 1.1.1.1 | awk '{for (i=1;i<=NF;i++) if ($i=="dev") print $(i+1)}')
-echo "Primaire interface: ${IFACE}"
-
 sudo modprobe 8021q || true
 
-echo "Test: VLAN-subinterface ${IFACE}.95 aanmaken..."
+echo "• Testen of het netwerk van Educloud VLAN en macvlan toelaat (op ${IFACE})"
 if ! sudo ip link add link "${IFACE}" name "${IFACE}.95" type vlan id 95 2>/tmp/vlan_test.err; then
-  echo "FOUT: kan geen VLAN-subinterface aanmaken op ${IFACE}."
-  cat /tmp/vlan_test.err
-  echo "Dit is het risico dat al in LEESMIJ.md stond: GRFICSv3's macvlan-netwerken hebben"
-  echo "getagd VLAN-verkeer op de guest-NIC nodig. CloudStack's virtuele switch laat dat"
-  echo "hier kennelijk niet door. De rest van dit script draait daarom niet."
+  echo "  FOUT: kan geen VLAN-subinterface aanmaken op ${IFACE}."
+  sed 's/^/    /' /tmp/vlan_test.err
+  echo "  GRFICSv3's macvlan-netwerken hebben getagd VLAN-verkeer op de guest-NIC nodig. CloudStack's"
+  echo "  virtuele switch laat dat hier kennelijk niet door. De rest van dit script draait daarom niet."
   exit 42
 fi
-
-echo "Test: macvlan bovenop ${IFACE}.95 aanmaken..."
 if ! sudo ip link add link "${IFACE}.95" name test-macvlan0 type macvlan mode bridge 2>/tmp/macvlan_test.err; then
-  echo "FOUT: VLAN-subinterface lukt, macvlan erbovenop niet."
-  cat /tmp/macvlan_test.err
+  echo "  FOUT: VLAN-subinterface lukt, macvlan erbovenop niet."
+  sed 's/^/    /' /tmp/macvlan_test.err
   sudo ip link delete "${IFACE}.95"
   exit 43
 fi
-
 sudo ip link delete test-macvlan0
 sudo ip link delete "${IFACE}.95"
-echo "VLAN + macvlan-test geslaagd op ${IFACE}. GRFICSv3's netwerkopzet zou moeten kunnen werken."
 
-# Docker, zelfde officiele-repo-methode als bij de andere VM's.
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt-get update -y
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+# Docker, zelfde officiele-repo-methode als bij de andere VM's. In een functie met &&: binnen "if ! ..." van step geldt
+# set -e niet, dus elke opdracht moet zelf de keten stoppen.
+install_docker() {
+  sudo install -m 0755 -d /etc/apt/keyrings &&
+    sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc &&
+    sudo chmod a+r /etc/apt/keyrings/docker.asc &&
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" |
+    sudo tee /etc/apt/sources.list.d/docker.list &&
+    sudo DEBIAN_FRONTEND=noninteractive apt-get update -y &&
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+}
+step "Docker installeren" install_docker
 
-sudo mkdir -p /opt/grfics
-sudo git clone --depth 1 https://github.com/Fortiphyd/GRFICSv3.git /opt/grfics
+fetch_grfics() { sudo mkdir -p /opt/grfics && sudo git clone --depth 1 https://github.com/Fortiphyd/GRFICSv3.git /opt/grfics; }
+step "GRFICSv3 ophalen" fetch_grfics
 cd /opt/grfics
 
 # De compose gebruikt letterlijk "eth0" als macvlan-parent (met het commentaar erbij: "replace
@@ -64,24 +81,12 @@ sudo sed -i "s/eth0\./${IFACE}./g" docker-compose.yml
 # router verwacht een echt gegenereerd secret op de plek van de letterlijke placeholder-tekst.
 sudo sed -i "s/FWUI_SECRET_KEY=some-long-secret-you-generate/FWUI_SECRET_KEY=$(openssl rand -hex 32)/" docker-compose.yml
 
-echo "Images pullen (geen lokale build, gebruikt de gepubliceerde fortiphyd/grfics-* images)..."
+PROFILE=()
 if [ "${GRFICS_SIEM}" = "yes" ]; then
-  sudo docker compose --profile siem pull
-  sudo docker compose --profile siem up -d
-else
-  sudo docker compose pull
-  sudo docker compose up -d
+  PROFILE=(--profile siem)
 fi
+# De gepubliceerde fortiphyd/grfics-* images, geen lokale build. --quiet: zonder voortgangsbalken.
+step "De images van GRFICSv3 ophalen (een paar minuten)" sudo docker compose "${PROFILE[@]}" pull --quiet
+step "GRFICSv3 starten" sudo docker compose "${PROFILE[@]}" up -d --quiet-pull
 
-echo "Klaar. Services draaien op hun interne poorten; niets staat hier publiek open."
-echo "Via een SSH-tunnel naar deze VM (poort 2222 op het publieke IP) bereik je:"
-echo "  localhost:80    simulation (3D-proces)"
-echo "  localhost:8080   plc"
-echo "  localhost:6080   ews (noVNC)"
-echo "  localhost:6081   hmi / ScadaLTS"
-echo "  localhost:6088   kali (noVNC)"
-echo "  localhost:8888   caldera"
-if [ "${GRFICS_SIEM}" = "yes" ]; then
-  echo "  localhost:5601   wazuh dashboard"
-fi
-echo "Status bekijken: cd /opt/grfics && sudo docker compose ps"
+echo "• Klaar: GRFICSv3 draait, alleen op interne poorten. Status: cd /opt/grfics && sudo docker compose ps. Details: ${LOG}"
