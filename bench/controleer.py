@@ -68,18 +68,18 @@ def check(rules, transactions, marks=None):
 
 
 def describe(rules, result, limit=30):
-    """De uitkomst als tekst voor een mens."""
+    """De uitkomst als tekst voor een mens: 🚨 per overtreding, ✅ of ⚠️ voor de telling."""
     v = result["violations"]
-    lines = [f"🔎 {result['requests']} verzoeken gecontroleerd, {len(v)} breken een regel."]
+    lines = [f"{'⚠️ ' if v else '✅'} {result['requests']} verzoeken gecontroleerd, {len(v)} breken een regel"]
     for t in v[:limit]:
         when = datetime.datetime.fromtimestamp(t["t"]).strftime("%H:%M:%S")
         addr = f" op {t['addr']}" + (f"-{t['addr'] + t['count'] - 1}" if t["count"] and t["count"] > 1 else "") if t["addr"] is not None else ""
-        lines.append(f"   {when}  {_who(t['src'])} → {_who(t['dst'])}, fc {t['fc']}{addr}   ❌ {NAMES[t['rule']]}: {reason(rules, t, t['rule'])}")
+        lines.append(f"   🚨 {when}  {_who(t['src'])} → {_who(t['dst'])}, fc {t['fc']}{addr}   {NAMES[t['rule']]}: {reason(rules, t, t['rule'])}")
     if len(v) > limit:
         lines.append(f"   ... en nog {len(v) - limit}")
     if result["marks"]:
         hit = [a for a in result["attacks"] if a["caught"]]
-        lines.append(f"{'✅' if len(hit) == len(result['attacks']) else '❌'} Aanvallen gevangen: {len(hit)} van {len(result['attacks'])}")
+        lines.append(f"{'✅' if len(hit) == len(result['attacks']) else '⚠️ '} Aanvallen gevangen: {len(hit)} van {len(result['attacks'])}")
         lines += [f"   gemist: {a['scenario']} ({a['what']})" for a in result["attacks"] if not a["caught"]]
         loose = result["outside_attacks"]
         lines.append(f"{'✅' if not loose else '⚠️ '} Alarm op normaal verkeer: {len(loose)}")

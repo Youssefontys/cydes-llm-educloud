@@ -77,7 +77,6 @@ def watch(rules, stream, out=print, seconds=None, clock=time.monotonic):
     tijd in het verkeer, zodat een afgespeelde opname hetzelfde laat zien als live; het overzicht op de klok."""
     total, broken, last_shown, quiet = 0, collections.Counter(), {}, collections.Counter()
     started = last_beat = clock()
-    out("👀 Live meekijken bij de PLC. Ctrl+C stopt.")
     try:
         for t in requests(stream):
             total += 1
@@ -95,7 +94,7 @@ def watch(rules, stream, out=print, seconds=None, clock=time.monotonic):
             if now - last_beat >= HEARTBEAT:
                 last_beat = now
                 again = sum(quiet.values())
-                out(f"   … {total} verzoeken, {sum(broken.values())} overtredingen"
+                out(f"   {total} verzoeken, {sum(broken.values())} overtredingen"
                     + (f" ({again} herhalingen niet getoond)" if again else ""))
                 quiet.clear()
             if seconds is not None and now - started >= seconds:
@@ -111,8 +110,10 @@ def main(argv=None):
     parser.add_argument("--seconds", type=float, help="stop na zoveel seconden (zonder: tot de stroom stopt of Ctrl+C)")
     args = parser.parse_args(argv)
     rules = load_rules(args.regels)
-    result = watch(rules, sys.stdin.buffer, lambda line: print(line, flush=True), args.seconds)
-    print(f"✋ Gestopt: {result['requests']} verzoeken, {sum(result['violations'].values())} overtredingen.")
+    print("👀 Live meekijken bij de PLC. Ctrl+C stopt.", flush=True)
+    result = watch(rules, sys.stdin.buffer, lambda line: print(f"   {line}", flush=True), args.seconds)
+    broken = sum(result["violations"].values())
+    print(f"   {'⚠️ ' if broken else '✅'} Gestopt: {result['requests']} verzoeken gecontroleerd, {broken} overtredingen")
     return 1 if result["violations"] else 0
 
 

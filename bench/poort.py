@@ -22,6 +22,7 @@ Alleen de standaardbibliotheek."""
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 from . import datasets, grfics, review, rules as rules_
@@ -109,25 +110,52 @@ def readable(rules, marks=None):
     return "\n".join(out)
 
 
+# De zinnen van review (Engels, want ze gaan in het onderzoek ook naar het model) in het Nederlands, alleen om te tonen.
+_NL = [(r"^server (\S+): no traffic at all$", r"server \1: helemaal geen verkeer"),
+       (r"^server (\S+), client (\S+): never contacts it$", r"server \1, client \2: maakt nooit contact"),
+       (r"^server (\S+), client (\S+): may write, never writes$", r"server \1, client \2: mag schrijven, schrijft nooit"),
+       (r"^server (\S+), function code (\d+): never used$", r"server \1, function code \2: nooit gebruikt"),
+       (r"^server (\S+), (\S+) (\d+)-(\d+): never touched$", r"server \1, \2 \3-\4: nooit aangeraakt"),
+       (r"^server (\S+), (\S+) (\d+)-(\d+): traffic only touches (\d+)-(\d+)$", r"server \1, \2 \3-\4: het verkeer raakt alleen \5-\6"),
+       (r"^(\S+) may now contact (\S+) and write$", r"\1 mag nu \2 benaderen, en schrijven"),
+       (r"^(\S+) may now contact (\S+), read only$", r"\1 mag nu \2 benaderen, alleen lezen"),
+       (r"^(\S+) may no longer contact (\S+)$", r"\1 mag \2 niet meer benaderen"),
+       (r"^(\S+) may now write to (\S+)$", r"\1 mag nu schrijven naar \2"),
+       (r"^(\S+) may no longer write to (\S+)$", r"\1 mag niet meer schrijven naar \2"),
+       (r"^function code (\d+) on (\S+): now allowed$", r"function code \1 op \2: nu toegestaan"),
+       (r"^function code (\d+) on (\S+): no longer allowed$", r"function code \1 op \2: niet meer toegestaan"),
+       (r"^(\S+) (\S+): (\S+) becomes (\S+)$", r"\1 \2: \3 wordt \4"),
+       (r"^server (\S+): new$", r"server \1: nieuw"), (r"^server (\S+): gone$", r"server \1: weg")]
+
+
+def _nl(text):
+    for pattern, replacement in _NL:
+        if re.match(pattern, text):
+            return re.sub(pattern, replacement, text).replace("_", " ")
+    return text
+
+
 def describe(result):
-    """Het besluit als tekst voor een mens."""
+    """Het besluit als tekst voor een mens: ✅ voor wat goed is, ⚠️ voor wat een mens moet nalezen."""
+    mark = lambda passed: "✅" if passed else "⚠️ "  # noqa: E731
     c, d, w = result["control"], result["coverage"], result["changes"]
-    lines = [f"{'✅' if c['passed'] else '❌'} Controle op de oude opname: {c['score']} goed"]
+    lines = [f"{mark(c['passed'])} Controle op de oude opname: {c['score']} goed"]
     if not c["passed"]:
+        lines += ["   De fouten, zoals het model ze bij herstellen krijgt (in het Engels):"]
         lines += ["   " + line for line in c["mistakes"].splitlines()]
     if result["first_version"]:
-        lines.append(f"ℹ️  Eerste versie: er is geen vorige om mee te vergelijken. Lees de hele lijst na; normaal verkeer "
+        lines.append(f"⚠️  Eerste versie: er is geen vorige om mee te vergelijken. Lees de hele lijst na; normaal verkeer "
                      f"zegt niets over deze {len(d['flags'])} punten:")
-        lines += [f"   - {text}" for text in d["flags"]]
+        lines += [f"   - {_nl(text)}" for text in d["flags"]]
     else:
-        lines.append(f"{'✅' if d['passed'] else '❌'} Dekking: " + ("dezelfde punten als de vorige versie" if d["passed"] else
+        lines.append(f"{mark(d['passed'])} Dekking: " + ("dezelfde punten als de vorige versie" if d["passed"] else
                      f"{len(d['extra'])} nieuwe en {len(d['missing'])} verdwenen punten waar normaal verkeer niets over zegt"))
-        lines += [f"   + {text}" for text in d["extra"]] + [f"   - {text}" for text in d["missing"]]
+        lines += [f"   + {_nl(text)}" for text in d["extra"]] + [f"   - {_nl(text)}" for text in d["missing"]]
         if w["passed"] is not None:
-            lines.append(f"{'✅' if w['passed'] else '❌'} Wijzigingen ten opzichte van de vorige versie: "
+            lines.append(f"{mark(w['passed'])} Wijzigingen ten opzichte van de vorige versie: "
                          + ("geen" if w["passed"] else f"{len(w['wider'])} ruimer, {len(w['narrower'])} strenger"))
-            lines += [f"   ruimer: {text}" for text in w["wider"]] + [f"   strenger: {text}" for text in w["narrower"]]
-    lines.append("🟢 Automatisch goedgekeurd." if result["approved"] else "🟡 Naar een mens: lees de regels en de punten hierboven na.")
+            lines += [f"   ruimer: {_nl(text)}" for text in w["wider"]] + [f"   strenger: {_nl(text)}" for text in w["narrower"]]
+    lines.append("✅ Automatisch goedgekeurd" if result["approved"] else "⚠️  Naar een mens: lees de regels en de punten hierboven na")
     return "\n".join(lines)
 
 

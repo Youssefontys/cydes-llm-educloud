@@ -51,8 +51,10 @@ cd cydes-llm-educloud
 2. Open je profiel (rechtsboven) en kies *Generate keys*: je krijgt een *API key* en een *Secret key*.
 3. Maak lokaal een SSH-sleutel als je die nog niet hebt (`ssh-keygen -t ed25519`). Plak de inhoud van
    `~/.ssh/id_ed25519.pub` in Educloud bij *Compute* → *SSH key pairs* → *Create a SSH key pair*, en onthoud de naam.
-4. Kopieer `terraform/terraform.tfvars.example` naar `terraform/terraform.tfvars` en vul de twee sleutels en de naam van
-   je sleutelpaar in. Dat bestand komt nooit in git.
+
+Invullen hoeft niet met de hand: `omgeving` vraagt de sleutels de eerste keer zelf, onzichtbaar, en zet ze in
+`terraform/terraform.tfvars`. Dat bestand is alleen leesbaar voor jou en komt nooit in git. Zonder terminal vul je het
+zelf in (zie `terraform/terraform.tfvars.example`).
 
 ### 3. Kiezen en neerzetten
 
@@ -60,10 +62,11 @@ cd cydes-llm-educloud
 python scripts/deployment.py
 ```
 
-Eerst kies je het profiel, daarna `omgeving`. Het script vraagt welke modellen (advies: `qwen3.5:4b-q4_K_M` en
+Eerst kies je het profiel, daarna `omgeving`. De eerste keer vraagt het script je sleutels. Daarna vraagt het welke modellen (advies: `qwen3.5:4b-q4_K_M` en
 `qwen3.5:9b-q4_K_M`), welke servergrootte (advies: Large Instance), of GRFICSv3 erbij moet (ja: daar komt je opname
 vandaan) en wie bij SSH mag. Terraform laat zien wat het gaat doen en begint pas als je `yes` typt. Dat duurt ongeveer
-10 minuten.
+10 minuten. Daarna kijkt het script zelf of alles draait: Ollama met de gekozen modellen, de benchmark op de VM, de
+containers van GRFICS, en Suricata in de router.
 
 Bij het profiel `beleid` maakt het script daarna meteen je eigen opname in GRFICS: eerst normaal verkeer, dan een
 paar aanvallen. Die opname is de controle waarop de poort de regels test. Later nog een opname maken kan met
@@ -170,7 +173,9 @@ live meekijken en de controle van een opname wel, want die kijken bij de PLC zel
 python scripts/deployment.py undo
 ```
 
-Dit breekt de VM's en het netwerk af en kan niet ongedaan worden gemaakt. Haal eerst op wat je wilt houden.
+Elke stap vraagt eerst, met nee als standaard: het netwerk en de VM's op Educloud (Terraform vraagt daarna nog een keer
+om `yes`), je sleutels in `terraform/terraform.tfvars`, en je keuzes. Afbreken kan niet ongedaan worden gemaakt. Wat je
+maakte, blijft: je beleid, opnames en goedgekeurde regels in `data/`, en de uitkomsten in `results/`.
 
 ## Bekende verbeterpunten
 

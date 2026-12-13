@@ -14,7 +14,7 @@ import shutil
 import subprocess
 
 import deployment
-from deployment import REPO, ask, stop, yes
+from deployment import REPO, ask, heading, info, ok, stop, warn, yes
 
 PROFILE_FILE = REPO / ".profiel"
 DESCRIPTIONS = {
@@ -102,27 +102,26 @@ def run(first=False):
         if now is None:
             apply("onderzoek")  # zonder vragen verdwijnt er niets
         return
-    print("\n🧰 Wat wil je met deze repo?")
-    for name, text in DESCRIPTIONS.items():
-        print(f"   {name:11} {text}")
-    choice = ask("🧰 Kies beleid of onderzoek", now or "beleid", r"beleid|onderzoek")
+    heading("🧰 Wat wil je met deze repo?")
+    info("\n".join(f"{name:10} {text}" for name, text in DESCRIPTIONS.items()))
+    choice = ask("Kies beleid of onderzoek", now or "beleid", r"beleid|onderzoek", said="Profiel")
     if choice == now and not first:
-        print("👌 Er verandert niets.")
+        ok("Er verandert niets")
         return
     if choice != "onderzoek":
-        gone = sorted({entry.strip("/") for entry in HIDE[choice]})
-        print("\n🧹 Uit je map verdwijnen: " + ", ".join(gone))
+        heading("🧹 Uit je map verdwijnen: " + ", ".join(sorted({entry.strip("/") for entry in HIDE[choice]})))
         if git:
-            print("   Git ziet dat niet als een wijziging, en je haalt alles terug met: python scripts/deployment.py profiel (kies onderzoek)")
+            info("Git ziet dat niet als een wijziging, en je haalt alles terug met: python scripts/deployment.py profiel\n"
+                 "(kies onderzoek)")
         else:
-            print("   ⚠️  Dit is geen git-kloon: de bestanden worden echt verwijderd. Terug kan alleen door opnieuw te downloaden.")
+            warn("Dit is geen git-kloon: de bestanden worden echt verwijderd. Terug kan alleen door opnieuw te downloaden.")
         if not yes("Doorgaan?", "y" if git else "n"):
-            stop("Er is niets veranderd.", icon="✋")
+            stop("Er is niets veranderd.")
     apply(choice)
-    print(f"\n✅ Profiel: {choice}.")
+    ok(f"Profiel: {choice}")
     if choice == "beleid":
-        print("💡 Zo verder:\n"
-              "   1. Kopieer data/beleid.voorbeeld.md naar data/beleid.md en schrijf daarin je beleid.\n"
-              "   2. python scripts/deployment.py omgeving   (met GRFICSv3: daarvan komt je eigen opname)\n"
-              "   3. python scripts/deployment.py beleid     (regels laten schrijven, nalezen en goedkeuren; daarna een\n"
-              "      opname controleren of de regels in de router zetten)\n")
+        heading("💡 Zo verder")
+        info("1. Kopieer data/beleid.voorbeeld.md naar data/beleid.md en schrijf daarin je beleid.\n"
+             "2. python scripts/deployment.py omgeving   (met GRFICSv3: daarvan komt je eigen opname)\n"
+             "3. python scripts/deployment.py beleid     (regels laten schrijven, nalezen en goedkeuren; daarna live\n"
+             "   meekijken, een opname controleren of de regels in de router zetten)")
