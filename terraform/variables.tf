@@ -38,11 +38,12 @@ variable "network_cidr" {
   default     = "10.1.1.0/24"
 }
 
-# Elk groepslid heeft een eigen sleutel in zijn eigen account; de naam stond eerst vast in main.tf.
+# Elk groepslid heeft een eigen sleutel in zijn eigen account, dus geen standaard (tot 2026-12-13 stond hier de naam
+# van één account). scripts/deployment.py omgeving haalt de sleutelparen uit Educloud en kiest het paar dat bij je
+# lokale sleutel hoort.
 variable "keypair" {
   description = "Naam van een SSH-sleutelpaar dat al in je Educloud-account staat (Compute, SSH key pairs)."
   type        = string
-  default     = "dependency-track-admin"
 }
 
 variable "ssh_private_key_path" {

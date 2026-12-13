@@ -50,10 +50,11 @@ cd cydes-llm-educloud
 1. Zet de VPN aan en log in op `https://educloud.fontysict.nl`.
 2. Open je profiel (rechtsboven) en kies *Generate keys*: je krijgt een *API key* en een *Secret key*.
 3. Maak lokaal een SSH-sleutel als je die nog niet hebt (`ssh-keygen -t ed25519`). Plak de inhoud van
-   `~/.ssh/id_ed25519.pub` in Educloud bij *Compute* → *SSH key pairs* → *Create a SSH key pair*, en onthoud de naam.
+   `~/.ssh/id_ed25519.pub` in Educloud bij *Compute* → *SSH key pairs* → *Create a SSH key pair*.
 
 Invullen hoeft niet met de hand: `omgeving` vraagt de sleutels de eerste keer zelf, onzichtbaar, en zet ze in
-`terraform/terraform.tfvars`. Dat bestand is alleen leesbaar voor jou en komt nooit in git. Zonder terminal vul je het
+`terraform/terraform.tfvars`. Daarna test het de verbinding met Educloud, haalt het je sleutelparen op, en kiest het
+het paar dat bij `~/.ssh/id_ed25519` hoort; de naam hoef je dus niet te onthouden. Dat bestand is alleen leesbaar voor jou en komt nooit in git. Zonder terminal vul je het
 zelf in (zie `terraform/terraform.tfvars.example`).
 
 ### 3. Kiezen en neerzetten

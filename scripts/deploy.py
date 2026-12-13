@@ -2,12 +2,20 @@
 # Start via deployment.py omgeving.
 # - De sleutels van Educloud komen in terraform/terraform.tfvars, alleen leesbaar voor jou, nooit in git, en nooit in
 #   beeld: het script vraagt ze onzichtbaar en laat alleen toegestane tekens toe.
+# - Daarna test het de verbinding met Educloud (zoals secure-app eerst kijkt of je bij Azure bent ingelogd), en haalt het
+#   je SSH-sleutelparen op: het kiest het paar dat bij je lokale sleutel hoort, zodat er niets van jou in de repo staat.
 # - Na terraform apply kijkt het script zelf: antwoordt Ollama met de gekozen modellen, staat de benchmark klaar, draait
 #   GRFICS met zijn containers, en draait Suricata in de router (voor de keuze router bij beleid).
 
+import base64
 import getpass
+import hashlib
+import hmac
 import json
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import deployment
@@ -23,6 +31,12 @@ def _values(text):
     return dict(re.findall(r'^\s*(\w+)\s*=\s*"([^"]*)"', text, re.M))
 
 
+def _set(text, name, value):
+    """Zet name = "value" in de tekst van terraform.tfvars. value past op een lijst van toegestane tekens."""
+    text, found = re.subn(rf'^(\s*{name}\s*=\s*)"[^"]*"', lambda m: f'{m.group(1)}"{value}"', text, flags=re.M)
+    return text if found else text.rstrip("\n") + f'\n{name} = "{value}"\n'
+
+
 # Alleen de eigenaar mag het lezen (0600), al voor het schrijven. Op Windows zet chmod alleen alleen-lezen uit of aan.
 def _write_tfvars(text):
     TFVARS.touch(mode=0o600, exist_ok=True)
@@ -30,37 +44,102 @@ def _write_tfvars(text):
     TFVARS.write_text(text, encoding="utf-8", newline="")
 
 
-# Vult de sleutels en het SSH-sleutelpaar in terraform.tfvars in als ze ontbreken; laat de sleutels nooit zien.
+def cloudstack(api, key, secret, command):
+    """Een ondertekende vraag aan de API van CloudStack (Educloud): de antwoorden als dict. Gooit HTTPError bij foute
+    sleutels en URLError zonder verbinding (de VPN)."""
+    params = {"command": command, "response": "json", "apiKey": key}
+    query = "&".join(f"{k}={urllib.parse.quote(v, safe='')}" for k, v in sorted(params.items(), key=lambda item: item[0].lower()))
+    signature = base64.b64encode(hmac.new(secret.encode(), query.lower().encode(), hashlib.sha1).digest()).decode()
+    with urllib.request.urlopen(f"{api}?{query}&signature={urllib.parse.quote(signature, safe='')}", timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def fingerprint(private_key):
+    """De vingerafdruk (MD5, zoals Educloud hem toont) van de publieke sleutel naast deze private sleutel, of None."""
+    try:
+        blob = base64.b64decode(Path(f"{private_key}.pub").read_text(encoding="utf-8").split()[1])
+    except (OSError, IndexError, ValueError):
+        return None
+    digest = hashlib.md5(blob).hexdigest()
+    return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
+
+
+def _ask_secrets(text, names):
+    info("Maak ze in Educloud (op de VPN): je profiel rechtsboven, Generate keys. Ze blijven onzichtbaar en komen\n"
+         "alleen in terraform/terraform.tfvars, nooit in git.")
+    for name in names:
+        while not re.fullmatch(KEY, value := getpass.getpass(f"{deployment.INDENT}{SECRETS[name]} (onzichtbaar): ").strip()):
+            warn("Dat lijkt geen sleutel van Educloud; probeer het nog eens.")
+        ok(f"{SECRETS[name]}: ingevuld (niet getoond)")
+        # De waarde past op de lijst van toegestane tekens, dus kan hij niets anders in het bestand veranderen.
+        text = _set(text, name, value)
+    return text
+
+
+# Vult de sleutels in terraform.tfvars in als ze ontbreken (onzichtbaar), test de verbinding met Educloud, en kiest het
+# SSH-sleutelpaar: het paar in Educloud dat bij je lokale sleutel hoort.
 def ensure_tfvars():
     heading("🔐 Sleutels van Educloud (terraform/terraform.tfvars)")
     text = TFVARS.read_text(encoding="utf-8") if TFVARS.exists() else (TERRAFORM / "terraform.tfvars.example").read_text(encoding="utf-8")
-    values = _values(text)
-    missing = [name for name in (*SECRETS, "keypair") if not values.get(name)]
+    missing = [name for name in SECRETS if not _values(text).get(name)]
     if not missing:
         ok("Staan er al (worden niet getoond)")
     elif not deployment.INTERACTIVE:
         stop(f"Nog niet ingevuld: {', '.join(missing)}.\nDraai dit in een terminal, of vul terraform/terraform.tfvars zelf in "
              "(zie terraform.tfvars.example).")
     else:
-        info("Maak ze in Educloud (op de VPN): je profiel rechtsboven, Generate keys. Het SSH-sleutelpaar staat onder\n"
-             "Compute, SSH key pairs. De sleutels blijven onzichtbaar en komen alleen in dit bestand, nooit in git.")
-        for name in missing:
-            if name == "keypair":
-                value = ask("Naam van je SSH-sleutelpaar in Educloud", "", r"[A-Za-z0-9._-]{1,64}", said="SSH-sleutelpaar")
-            else:
-                while not re.fullmatch(KEY, value := getpass.getpass(f"{deployment.INDENT}{SECRETS[name]} (onzichtbaar): ").strip()):
-                    warn("Dat lijkt geen sleutel van Educloud; probeer het nog eens.")
-                ok(f"{SECRETS[name]}: ingevuld (niet getoond)")
-            # De waarde past op de lijst van toegestane tekens, dus kan hij niets anders in het bestand veranderen.
-            text, found = re.subn(rf'^(\s*{name}\s*=\s*)"[^"]*"', lambda m: f'{m.group(1)}"{value}"', text, flags=re.M)
-            if not found:
-                text += f'\n{name} = "{value}"\n'
-        _write_tfvars(text)
-        ok("Opgeslagen, alleen leesbaar voor jou")
-    key = Path(_values(text).get("ssh_private_key_path") or "~/.ssh/id_ed25519").expanduser()
+        text = _ask_secrets(text, missing)
+
+    heading("🔌 Verbinding met Educloud")
+    for attempt in range(3):
+        values = _values(text)
+        api = values.get("cloudstack_api_url") or "https://educloud.fontysict.nl/client/api"
+        with Spinner("Je sleutels testen") as spinner:
+            try:
+                pairs = cloudstack(api, values["cloudstack_api_key"], values["cloudstack_secret_key"],
+                                   "listSSHKeyPairs")["listsshkeypairsresponse"].get("sshkeypair", [])
+                error = None
+            except urllib.error.HTTPError as failure:
+                pairs, error = None, failure.code
+            except (urllib.error.URLError, TimeoutError, OSError):
+                stop("Geen verbinding met Educloud.\nStaat de VPN van Fontys aan?")
+            spinner.done = "Verbonden: je sleutels werken" if error is None else None
+        if error is None:
+            break
+        if not deployment.INTERACTIVE or attempt == 2:
+            stop(f"Educloud weigert je sleutels (HTTP {error}).\nMaak nieuwe in je profiel (Generate keys) en vul ze in terraform/terraform.tfvars in.")
+        warn(f"Educloud weigert deze sleutels (HTTP {error}); vul ze opnieuw in.")
+        text = _ask_secrets(text, list(SECRETS))
+    _write_tfvars(text)
+
+    key = Path(values.get("ssh_private_key_path") or "~/.ssh/id_ed25519").expanduser()
     if not key.exists():
         warn(f"De private SSH-sleutel {key} bestaat niet; maak hem met ssh-keygen -t ed25519, of zet het juiste pad in\n"
              "terraform/terraform.tfvars (ssh_private_key_path).")
+    mine = fingerprint(key)
+    names = [p["name"] for p in pairs]
+    matching = [p["name"] for p in pairs if mine and p.get("fingerprint") == mine]
+    current = values.get("keypair")
+    if not names:
+        stop("Er staat nog geen SSH-sleutelpaar in Educloud.\nMaak er een onder Compute, SSH key pairs, en plak daar de inhoud van "
+             f"{key}.pub in.")
+    if current in names:
+        ok(f"SSH-sleutelpaar: {current}" + ("   (hoort bij je lokale sleutel)" if current in matching else ""))
+        if mine and current not in matching:
+            warn(f"Dat sleutelpaar hoort niet bij {key}; " + (f"wel bij: {', '.join(matching)}" if matching else
+                 "geen enkel paar in Educloud hoort erbij") + ". Dan kom je straks niet in de VM's.")
+        return
+    default = (matching or names)[0]
+    if deployment.INTERACTIVE and len(names) > 1:
+        info("Je sleutelparen in Educloud:\n" + "\n".join(f"{n}" + ("   (hoort bij je lokale sleutel)" if n in matching else "")
+                                                       for n in names))
+        choice = ask("Welk sleutelpaar", default, "|".join(re.escape(n) for n in names), said="SSH-sleutelpaar")
+    else:
+        choice = default
+        ok(f"SSH-sleutelpaar: {choice}" + ("   (hoort bij je lokale sleutel)" if choice in matching else ""))
+    if mine and choice not in matching:
+        warn(f"Dat sleutelpaar hoort niet bij {key}; dan kom je straks niet in de VM's.")
+    _write_tfvars(_set(text, "keypair", choice))
 
 
 # Meer dan één model kan: elk schrijft zijn eigen regels. Nummers uit de lijst, of zelf een naam zoals Ollama die kent.

@@ -2,6 +2,7 @@
 # Elke stap vraagt eerst, met nee als standaard; zonder terminal gebeurt er dus niets. Educloud eerst: zonder state weet
 # Terraform niet meer wat er weg moet. Wat je lokaal maakte (je beleid, opnames, goedgekeurde regels, results/), blijft.
 
+import re
 import shutil
 
 import deployment
@@ -18,7 +19,10 @@ def run():
         terraform_init()
         heading("🏗️  Terraform: alles weghalen; typ yes als het erom vraagt")
         print()
-        if not terraform("destroy"):
+        # Voor afbreken doet de naam van het sleutelpaar er niet toe, maar Terraform wil een waarde (zoals secure-app
+        # bij destroy vaste waarden meegeeft). Een oud terraform.tfvars heeft hem soms niet.
+        has_keypair = TFVARS.exists() and re.search(r'^\s*keypair\s*=\s*"[^"]+"', TFVARS.read_text(encoding="utf-8"), re.M)
+        if not terraform("destroy", *([] if has_keypair else ["-var=keypair=weg"])):
             stop("terraform destroy werkte niet, of je typte geen yes; de melding staat hierboven.\n"
                  "Opnieuw draaien gaat verder waar het ophield.")
         # Alleen een cache: de providers. init haalt ze opnieuw.

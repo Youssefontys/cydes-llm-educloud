@@ -489,6 +489,22 @@ class Grfics(unittest.TestCase):
         self.assertEqual(sorted(profiel.HIDE), ["beleid", "onderzoek"])
         self.assertEqual(profiel.patterns("beleid")[0], "/*")
 
+    def test_deploy_fills_tfvars_safely_and_knows_the_fingerprint_of_a_key(self):
+        import base64
+        import hashlib
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+        import deploy
+        text = 'cloudstack_api_key    = ""\nkeypair              = ""\n'
+        text = deploy._set(deploy._set(text, "cloudstack_api_key", "abc_DEF-123"), "keypair", "mijn-paar")
+        self.assertEqual(deploy._values(text), {"cloudstack_api_key": "abc_DEF-123", "keypair": "mijn-paar"})
+        self.assertIn('zone = "x"', deploy._set(text, "zone", "x"))
+        blob = b"\x00\x00\x00\x0bssh-ed25519" + bytes(range(36))
+        key = pathlib.Path(tempfile.mkdtemp()) / "id_test"
+        pathlib.Path(f"{key}.pub").write_text(f"ssh-ed25519 {base64.b64encode(blob).decode()} iemand\n", encoding="utf-8")
+        digest = hashlib.md5(blob).hexdigest()
+        self.assertEqual(deploy.fingerprint(key), ":".join(digest[i:i + 2] for i in range(0, 32, 2)))
+        self.assertIsNone(deploy.fingerprint(key.with_name("bestaat-niet")))
+
     def test_approving_records_who_when_and_keeps_a_copy(self):
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
         import profiel
