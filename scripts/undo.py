@@ -25,6 +25,10 @@ def run():
         shutil.rmtree(TERRAFORM / ".terraform", ignore_errors=True)
         ok("Weg: het netwerk en de VM's bestaan niet meer op Educloud")
     heading("🔐 Lokaal")
+    # Standaard nee: zonder dit bestand moet je de sleutels een volgende keer opnieuw uit Educloud halen.
+    if TFVARS.exists():
+        info("Je sleutels blijven staan, tenzij je ja zegt. Weg betekent: een volgende keer haal je ze opnieuw uit\n"
+             "Educloud (je profiel, Generate keys). Alleen nodig als je klaar bent, of als iemand anders deze laptop gebruikt.")
     if TFVARS.exists() and yes("Ook je sleutels van Educloud weghalen (terraform/terraform.tfvars)?"):
         TFVARS.unlink()
         ok("De sleutels zijn weg; een volgende keer vraagt omgeving ze opnieuw")
