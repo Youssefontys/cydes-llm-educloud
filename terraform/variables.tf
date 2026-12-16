@@ -52,7 +52,7 @@ variable "ssh_private_key_path" {
   default     = "~/.ssh/id_ed25519"
 }
 
-# Wie bij SSH mag. De VM hangt met een publiek adres aan internet; met GRFICS aan draait er een bewust kwetsbare
+# Wie bij SSH mag. Het adres zit op het netwerk van Fontys (via de VPN), niet op internet; met GRFICS aan draait er een bewust kwetsbare
 # omgeving achter. Beperk dit waar het kan tot je eigen adres of het bereik van de VPN.
 variable "ssh_cidrs" {
   description = "De adresbereiken die SSH mogen bereiken, bijvoorbeeld [\"203.0.113.7/32\"]. 0.0.0.0/0 is iedereen."

@@ -13,6 +13,8 @@ import hashlib
 import hmac
 import json
 import re
+import shutil
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,7 +22,8 @@ from pathlib import Path
 
 import deployment
 from deployment import (CIDR, MODEL_NAME, MODELS, OFFERINGS, TERRAFORM, TFVARS, Spinner, ask, check_tools, heading, info,
-                        load_choices, ok, output, remote, save_choices, stop, terraform, terraform_init, warn, yes)
+                        load_choices, ok, output, remote, save_choices, ssh_options, stop, terraform, terraform_init, warn,
+                        yes)
 
 # Sleutels van CloudStack zijn base64url; meer tekens laten we niet toe, zodat er niets anders in het bestand kan komen.
 KEY = r"[A-Za-z0-9_-]{20,200}"
@@ -163,10 +166,33 @@ def pick_offering(current):
                          labels={k.lower(): v for k, v in OFFERINGS.items()})]
 
 
+# Nieuwe VM's op een oud adres hebben nieuwe SSH-sleutels. Het adres staat dan met de sleutels van de vorige VM's in
+# known_hosts, en ssh weigert (2026-12-16: daardoor gaf de controle hierna vier waarschuwingen). Zijn dit andere VM's dan
+# voor terraform apply, dan gaan die oude sleutels eruit; accept-new onthoudt bij de eerste verbinding de nieuwe.
+def forget_old_host_keys(before):
+    after, ip = output("vm_ids"), output("public_ip")
+    if not ip or not after or after == before:
+        return
+    for host in (ip, f"[{ip}]:2222"):
+        subprocess.run([shutil.which("ssh-keygen") or "ssh-keygen", "-R", host], capture_output=True)
+    heading("🔑 Nieuwe VM's")
+    ok(f"De oude SSH-sleutels voor {ip} zijn uit known_hosts gehaald; de nieuwe worden bij de eerste verbinding onthouden")
+
+
 # Kijkt na terraform apply of alles echt draait; meldt wat niet goed is, maar stopt niet.
 def check_running(choices):
     heading("🩺 Draait alles?")
     ip = output("public_ip")
+    for port, name in ((22, "de VM met Ollama"), *(((2222, "de GRFICS-VM"),) if choices["enable_grfics"] else ())):
+        result = subprocess.run([shutil.which("ssh"), "-p", str(port), *ssh_options(), "-o", "BatchMode=yes", f"ubuntu@{ip}", "true"],
+                                capture_output=True, text=True)
+        if result.returncode != 0:
+            reason = (result.stderr.strip().splitlines() or ["onbekend"])[-1]
+            warn(f"Ik kom niet bij {name} (ssh -p {port} ubuntu@{ip}): {reason}\n"
+                 + ("Het adres staat met een oude sleutel in known_hosts: ssh-keygen -R " + (ip if port == 22 else f"[{ip}]:2222")
+                    if "verification failed" in reason or "IDENTIFICATION HAS CHANGED" in result.stderr else
+                    "Staat de VPN aan? De VM's kunnen ook nog opstarten; probeer het over een minuut opnieuw."))
+            return
     with Spinner("Ollama op de VM") as spinner:
         _, tags = remote(ip, "curl -s localhost:11434/api/tags")
         spinner.done = None
@@ -216,8 +242,9 @@ def run():
              "werkt alleen tests, op een dataset die er al is.")
         choices["enable_grfics"] = yes("GRFICSv3 erbij?", "y" if choices["enable_grfics"] else "n")
     if deployment.INTERACTIVE:
-        heading("🔐 Wie mag bij SSH? De VM's krijgen een publiek adres")
-        info("Geef je eigen adres of het bereik van de VPN, bijvoorbeeld 203.0.113.7/32; 0.0.0.0/0 is iedereen.")
+        heading("🔐 Wie mag bij SSH? De VM's krijgen een adres op het netwerk van Fontys, te bereiken via de VPN")
+        info("Geef je eigen adres op de VPN of het bereik van de VPN, bijvoorbeeld 10.8.0.0/16; 0.0.0.0/0 is iedereen die\n"
+             "het adres kan bereiken.")
         choices["ssh_cidrs"] = ask("Welk bereik (meerdere met komma's)", ",".join(choices["ssh_cidrs"]), rf"{CIDR}(,{CIDR})*",
                                    said="SSH vanaf").split(",")
     # Nog steeds interactief: er was echt een antwoord op elke vraag, dus de keuzes mogen bewaard worden.
@@ -230,17 +257,19 @@ def run():
     ok(f"GRFICSv3: {'ja' if choices['enable_grfics'] else 'nee'}")
     ok(f"SSH vanaf: {', '.join(choices['ssh_cidrs'])}")
     if "0.0.0.0/0" in choices["ssh_cidrs"]:
-        warn("SSH staat open voor iedereen; alleen je sleutel houdt een ander buiten. Op GRFICS draaien een bewust\n"
-             "kwetsbare fabriek en een Kali.")
+        warn("SSH staat open voor iedereen die het adres kan bereiken (iedereen op de VPN); alleen je sleutel houdt een\n"
+             "ander buiten. Op GRFICS draaien een bewust kwetsbare fabriek en een Kali.")
     heading("🏗️  Terraform")
     terraform_init()
     info("Terraform laat eerst zien wat het gaat doen, en begint pas als je yes typt. De eerste keer duurt het\n"
          "ongeveer 10 minuten, met het ophalen van de modellen.")
     print()
+    vms_before = output("vm_ids")
     # Zonder terminal kan niemand yes typen; dan alleen met de keuzes die al bewaard waren.
     if not terraform("apply", *([] if deployment.INTERACTIVE else ["-auto-approve", "-input=false"])):
         stop("terraform apply werkte niet, of je typte geen yes; de melding staat hierboven.\n"
              "Opnieuw draaien gaat verder waar het ophield.")
+    forget_old_host_keys(vms_before)
     check_running(choices)
     heading(f"🎉 Klaar! De VM met Ollama staat op {output('public_ip')}")
     info("Regels laten schrijven uit je beleid: python scripts/deployment.py beleid\n"

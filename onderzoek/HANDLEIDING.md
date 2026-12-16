@@ -784,5 +784,5 @@ Met "GRFICSv3 erbij" zet `deploy` een tweede, grote VM neer met de nagebootste f
 (`terraform/bootstrap-grfics.sh`). Het script test eerst of het netwerk van Educloud VLAN's en macvlan toelaat, want daar
 hangt GRFICS van af.
 
-De VM is bereikbaar op poort 2222 van hetzelfde publieke adres. Er draaien een bewust kwetsbare omgeving en een Kali op:
+De VM is bereikbaar op poort 2222 van hetzelfde adres (op het netwerk van Fontys, via de VPN). Er draaien een bewust kwetsbare omgeving en een Kali op:
 beperk bij `deploy` wie bij SSH mag.

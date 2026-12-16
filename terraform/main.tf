@@ -32,7 +32,7 @@ resource "cloudstack_network" "isolated" {
   cidr             = var.network_cidr
   network_offering = "IsolatedNetworkOfferingWithSourceNAT - 400MBit"
   zone             = var.zone
-  # Een publiek source-NAT-adres; zonder kom je er met SSH niet bij.
+  # Een source-NAT-adres op het netwerk van Educloud (via de VPN van Fontys te bereiken); zonder kom je er met SSH niet bij.
   source_nat_ip = true
 }
 
@@ -42,7 +42,7 @@ resource "cloudstack_firewall" "isolated" {
   rule {
     cidr_list = var.ssh_cidrs
     protocol  = "tcp"
-    # 22: de VM met Ollama. 2222: de VM met GRFICS, op hetzelfde publieke adres; alleen open als die er is.
+    # 22: de VM met Ollama. 2222: de VM met GRFICS, op hetzelfde adres; alleen open als die er is.
     ports = var.enable_grfics ? ["22", "2222"] : ["22"]
   }
 }
