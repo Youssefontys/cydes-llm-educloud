@@ -176,14 +176,21 @@ def yes(question, default="n"):
     return ask(f"{question} (y/n)", default, r"[yYnN]", labels={"y": "ja", "n": "nee"}, said=question).lower() == "y"
 
 
+# Wat al gecontroleerd is: start beleid zelf een opname, dan komt het gereedschap niet nog een keer in beeld.
+_CHECKED = set()
+
+
 # Stopt met een lijst van wat ontbreekt, voordat er iets gebeurt.
 def check_tools(target):
-    heading("🔍 Gereedschap")
-    missing = [f"{tool}: {why}" for tool, why in NEEDS[target] if not shutil.which(tool)]
-    if missing:
-        stop("Nog niet gevonden:\n" + "\n".join(missing) + "\nInstalleer wat ontbreekt en start dit script opnieuw.")
-    for tool, why in NEEDS[target]:
-        ok(f"{tool}: {why}")
+    new = [(tool, why) for tool, why in NEEDS[target] if tool not in _CHECKED]
+    if new:
+        heading("🔍 Gereedschap")
+        missing = [f"{tool}: {why}" for tool, why in new if not shutil.which(tool)]
+        if missing:
+            stop("Nog niet gevonden:\n" + "\n".join(missing) + "\nInstalleer wat ontbreekt en start dit script opnieuw.")
+        for tool, why in new:
+            ok(f"{tool}: {why}")
+            _CHECKED.add(tool)
     if target != "deploy" and not TFVARS.exists():
         stop("terraform/terraform.tfvars ontbreekt: er is nog niets neergezet.\nEerst: python scripts/deployment.py omgeving")
 
@@ -294,7 +301,6 @@ if __name__ == "__main__":
         # Bij beleid hoort een eigen opname; zonder kan de poort niet controleren. Na omgeving dus meteen opnemen.
         if (choice == "omgeving" and profiel.current() == "beleid" and "opname" in TARGETS
                 and not list((REPO / "data").glob("grfics-*.json")) and output("grfics") == "true"):
-            heading("📼 Je hebt nog geen eigen opname; die maak ik nu, zodat de regels straks gecontroleerd kunnen worden")
-            TARGETS["opname"].run()
+            TARGETS["opname"].run(simple=True)
     except KeyboardInterrupt:
         stop("Gestopt met Ctrl+C. Wat al gedaan was, blijft staan; opnieuw draaien gaat daar verder.")

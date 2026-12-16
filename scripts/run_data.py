@@ -1,6 +1,11 @@
 # Een nieuwe dataset uit GRFICS: opnemen bij de PLC, de scenario's uitvoeren, ophalen en omzetten. Start via
 # deployment.py opname (vroeger data). De opname draait op de GRFICS-VM (bench/collect.py), het omzetten hier (bench/build.py).
 # De ruwe opname komt in data/raw/<naam>/ (niet in git), de dataset in data/grfics-<naam>.json (wel in git).
+# Twee manieren van vragen:
+# - kort (profiel beleid, of als beleid de opname zelf start): de opname is de controle voor de poort, dus het script
+#   kiest wat daarvoor werkt: elke soort aanval een paar keer, met wisselende verzoeken, en vraagt alleen of er ook
+#   aanvallen bij mogen die naar de PLC schrijven;
+# - uitgebreid (profiel onderzoek): alle keuzes, zoals bij de opnames van het onderzoek.
 
 import datetime
 import shutil
@@ -11,27 +16,43 @@ import deployment
 from deployment import REPO, Spinner, ask, check_tools, heading, info, ok, output, ssh_options, stop, yes
 
 
-def run():
+def run(simple=None):
     check_tools("data")
     ip = output("public_ip")
     if not ip:
         stop("Er is nog niets neergezet (Terraform kent geen public_ip).\nEerst: python scripts/deployment.py omgeving")
     if output("grfics") != "true":
         stop("GRFICSv3 staat niet aan in deze omgeving.\npython scripts/deployment.py omgeving, en kies bij GRFICSv3 ja.")
+    if simple is None:
+        import profiel
+        simple = profiel.current() == "beleid"
     name, writes, repeats, baseline, varied = datetime.date.today().isoformat(), False, "3", "100", "vast"
-    if deployment.INTERACTIVE:
-        heading("🎲 Welke verzoeken?")
-        info("vast: elk scenario steeds hetzelfde verzoek (zoals de datasets van 17-11 en 27-11)\n"
-             "1, 2 of 3: per herhaling een ander verzoek, uit meerdere containers (bench/collect.py, VARIED tot VARIED3)")
-        varied = ask("Welke", varied, r"vast|1|2|3", said="Verzoeken")
-        heading("🏭 Eerst normaal verkeer, dan elk scenario een paar keer")
-        info("kali-read (unknown_client), ews-device-id (forbidden_function), ews-out-of-map (illegal_address): deze\n"
-             "drie lezen alleen. hmi-write-back (unauthorized_write) schrijft dezelfde waarde terug die er al stond: het\n"
-             "proces verandert niet, maar het is wel een schrijfactie naar de PLC.")
-        writes = yes("Het schrijfscenario erbij?")
-        repeats = ask("Hoe vaak elk scenario", repeats, r"[1-9]\d?", said="Herhalingen")
-        baseline = ask("Seconden normaal verkeer (elke 8 seconden is één geldige case)", baseline, r"[1-9]\d{1,3}",
-                       said="Seconden normaal verkeer")
+    if simple:
+        varied, writes = "1", True
+        heading("📼 Een opname in GRFICS: eerst normaal verkeer, dan een paar aanvallen")
+        info("Met deze opname controleert de poort straks je regels: beoordelen ze het normale verkeer als in orde, en elke\n"
+             "aanval als overtreding? Er komen vier soorten aanvallen in, elk drie keer: een onbekend apparaat dat de PLC\n"
+             "benadert, een verboden function code, registers buiten het toegestane gebied, en de HMI die schrijft.\n"
+             "Dat laatste schrijft dezelfde waarde terug die er al stond: het proces verandert niet.")
+        if deployment.INTERACTIVE:
+            writes = yes("Ook de aanval waarbij de HMI naar de PLC schrijft?", "y")
+        # Een naam die nog niet bestaat: de datum, en anders de datum met -2, -3, ...
+        base, n = name, 2
+        while (REPO / "data" / f"grfics-{name}.json").exists():
+            name, n = f"{base}-{n}", n + 1
+    elif deployment.INTERACTIVE:
+        heading("🎲 Welke aanvallen?")
+        info("vast   per soort steeds dezelfde aanval, zoals in de opnames van 17-11 en 27-11\n"
+             "1/2/3  per herhaling een andere aanval, uit meerdere containers: de sets uit het onderzoek (bench/collect.py)")
+        varied = ask("Welke aanvallen: vast, 1, 2 of 3", varied, r"vast|1|2|3", said="Aanvallen")
+        heading("✍️  Ook de aanval die schrijft?")
+        info("De andere aanvallen lezen alleen. Deze laat de HMI dezelfde waarde terugschrijven die er al stond: het proces\n"
+             "verandert niet, maar het is wel een schrijfactie naar de PLC.")
+        writes = yes("Ook de aanval die schrijft?")
+        heading("⏱️  Hoe lang?")
+        repeats = ask("Hoe vaak elke aanval", repeats, r"[1-9]\d?", said="Elke aanval")
+        baseline = ask("Hoeveel seconden normaal verkeer vooraf (elke 8 seconden is één geldige case)", baseline,
+                       r"[1-9]\d{1,3}", said="Seconden normaal verkeer")
         name = ask("Naam van deze opname", name, r"[A-Za-z0-9._-]{1,60}", said="Naam")
     folder, dataset = REPO / "data" / "raw" / name, REPO / "data" / f"grfics-{name}.json"
     if dataset.exists() and not (deployment.INTERACTIVE and yes(f"{dataset.relative_to(REPO)} bestaat al. Overschrijven?")):

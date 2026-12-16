@@ -61,15 +61,17 @@ def run(ip=None, target=None, options=None):
 def write_rules(ip, target, options):
     found = sorted((REPO / "data").glob("grfics-*.json"))
     if not found:
-        # Zonder opname kan de poort niet controleren: eerst een eigen opname maken (deployment.py opname).
-        heading("📼 Er is nog geen opname om de regels mee te controleren; die maak ik nu eerst")
+        # Zonder opname kan de poort niet controleren; run_data legt zelf uit wat er gebeurt.
         import run_data
-        run_data.run()
+        run_data.run(simple=True)
         found = sorted((REPO / "data").glob("grfics-*.json"))
         if not found:
             stop("Er staat nog steeds geen opname in data/.")
-    # De opname van 17-11 is de controle uit het onderzoek; anders de oudste die er is.
-    guard = "grfics-2026-11-17.json" if (REPO / "data" / "grfics-2026-11-17.json").exists() else found[0].name
+    import profiel
+    simple = profiel.current() == "beleid"
+    # Bij het onderzoek de controle van 17-11; bij je eigen beleid je nieuwste eigen opname.
+    research = "grfics-2026-11-17.json"
+    guard = research if not simple and (REPO / "data" / research).exists() else max(found, key=lambda f: f.stat().st_mtime).name
     texts = sorted(p.relative_to(REPO).as_posix() for pattern in ("*.md", "beleid*/*.md") for p in (REPO / "data").glob(pattern)
                    if p.name != "NALEZEN.md")
     # Je eigen beleid (een kopie van data/beleid.voorbeeld.md) als het er is; anders de nette tekst.
@@ -78,7 +80,14 @@ def write_rules(ip, target, options):
     # De laatst goedgekeurde regels zijn de vorige versie; de eerste keer is er geen.
     previous = APPROVED.relative_to(REPO).as_posix() if APPROVED.is_file() else "geen"
     name = f"{datetime.date.today().isoformat()}-regels"
-    if deployment.INTERACTIVE:
+    if simple:
+        # Je eigen beleid: het script kiest alles zelf en laat zien wat het gebruikt.
+        heading("📋 Wat de AI gebruikt")
+        ok(f"Beleid: {text}" + ("" if text != "net" else " (er is nog geen data/beleid.md: de tekst uit je opname)"))
+        ok(f"Controle: {guard} (je nieuwste opname)")
+        ok(f"Vorige versie: {previous}" + (" (de eerste keer leest een mens de hele lijst na)" if previous == "geen" else ""))
+        ok(f"Modellen: {models}")
+    elif deployment.INTERACTIVE:
         heading("📄 Welk beleid?")
         info("net (gemaakt uit het beleid van de opname), " + ", ".join(texts) + ",\nof een eigen .md- of .txt-bestand in de repo")
         text = ask("Welke beleidstekst", text, TEXT, said="Beleid")
@@ -235,7 +244,7 @@ def check_recording(rules, ip):
     which = ask("Welke opname: nieuw, of de naam van een bestaande", "nieuw", r"nieuw|[A-Za-z0-9._-]{1,60}", said="Opname")
     if which == "nieuw":
         import run_data
-        folder = run_data.run()
+        folder = run_data.run(simple=True)
         heading("📼 De opname controleren")
     else:
         folder = REPO / "data" / "raw" / which
