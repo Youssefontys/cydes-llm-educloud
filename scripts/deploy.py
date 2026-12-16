@@ -149,7 +149,10 @@ def ensure_tfvars():
 def pick_models(current):
     heading("🧠 Welke modellen moet Ollama ophalen? Zonder GPU, dus klein houden")
     info("\n".join(f"{key}  {name:20} {size}" for key, (name, size) in MODELS.items())
-         + "\nMeerdere: nummers of namen met komma's ertussen, bijvoorbeeld 1,2 of 1,mistral:7b")
+         + "\nCorrect of snel: de 9B (1) was in het onderzoek het betrouwbaarst (7 van 7 teksten foutloos), maar doet\n"
+           "ongeveer 4,5 minuut over een regelset; de 4B (2) ongeveer 2,5 minuut, en zat vaker mis (de poort vangt dat).\n"
+           "Beide (1,2): elk schrijft regels en je ziet het verschil; de eerste goedgekeurde telt.\n"
+           "Meerdere: nummers of namen met komma's ertussen, bijvoorbeeld 1,2 of 1,mistral:7b")
     answer = ask("Welke", current, rf"(\d|{MODEL_NAME})(,(\d|{MODEL_NAME}))*", said="Modellen")
     names = [MODELS[part][0] if part in MODELS else part for part in answer.split(",")]
     if unknown := [n for n in names if re.fullmatch(r"\d+", n)]:
@@ -242,7 +245,7 @@ def run():
              "werkt alleen tests, op een dataset die er al is.")
         choices["enable_grfics"] = yes("GRFICSv3 erbij?", "y" if choices["enable_grfics"] else "n")
     if deployment.INTERACTIVE:
-        heading("🔐 Wie mag bij SSH? De VM's krijgen een adres op het netwerk van Fontys, te bereiken via de VPN")
+        heading("🔐 Wie mag bij SSH? (de VM's zijn alleen via de VPN bereikbaar)")
         info("Geef je eigen adres op de VPN of het bereik van de VPN, bijvoorbeeld 10.8.0.0/16; 0.0.0.0/0 is iedereen die\n"
              "het adres kan bereiken.")
         choices["ssh_cidrs"] = ask("Welk bereik (meerdere met komma's)", ",".join(choices["ssh_cidrs"]), rf"{CIDR}(,{CIDR})*",

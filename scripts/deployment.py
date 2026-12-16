@@ -68,8 +68,8 @@ if FANCY and os.name == "nt":
 # qwen2.5:7b liep op een Medium Instance+ in multi vast op de harde timeout van 900 s (bench/runners.py): alleen met een
 # grotere VM en eerst testen.
 MODELS = {
-    "1": ("qwen3.5:4b-q4_K_M", "3,3 GB"),
-    "2": ("qwen3.5:9b-q4_K_M", "6,6 GB"),
+    "1": ("qwen3.5:9b-q4_K_M", "6,6 GB"),
+    "2": ("qwen3.5:4b-q4_K_M", "3,3 GB"),
     "3": ("qwen2.5:3b", "1,9 GB"),
     "4": ("qwen3:4b", "2,5 GB"),
     "5": ("llama3.2:3b", "2,0 GB"),
@@ -197,7 +197,7 @@ def check_tools(target):
 
 # De keuzes van de vorige keer, of de standaard als er nog geen zijn of het bestand niet te lezen is.
 def load_choices():
-    defaults = {"ollama_models": "qwen3.5:4b-q4_K_M,qwen3.5:9b-q4_K_M", "openllm_service_offering": "Large Instance",
+    defaults = {"ollama_models": "qwen3.5:9b-q4_K_M", "openllm_service_offering": "Large Instance",
                 "enable_grfics": True, "ssh_cidrs": ["0.0.0.0/0"]}
     try:
         saved = json.loads(CHOICES.read_text(encoding="utf-8"))

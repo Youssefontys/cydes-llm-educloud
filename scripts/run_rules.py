@@ -155,7 +155,7 @@ def write_rules(ip, target, options):
             continue
         out = REPO / "results" / f"{name}-{model.replace(':', '-').replace('/', '-')}.json"
         out.write_text(json.dumps({"servers": row["rules"]["servers"]}, indent=1) + "\n", encoding="utf-8")
-        ok(f"De regels: {out.relative_to(REPO)}")
+        ok(f"De regels: {out.relative_to(REPO)} (in {row.get('seconds', 0) / 60:.1f} minuut)")
         result = poort.gate(row["rules"], checked, previous_rules)
         passed_control = passed_control or result["control"]["passed"]
         if not result["approved"]:
