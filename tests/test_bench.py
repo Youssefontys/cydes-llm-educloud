@@ -505,6 +505,20 @@ class Grfics(unittest.TestCase):
         self.assertEqual(deploy.fingerprint(key), ":".join(digest[i:i + 2] for i in range(0, 32, 2)))
         self.assertIsNone(deploy.fingerprint(key.with_name("bestaat-niet")))
 
+    def test_quota_check_names_what_does_not_fit(self):
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+        import deploy
+        large = {"memory": 16384, "cpunumber": 4}
+        # Zoals op 2026-12-17: de demo uit een andere map draaide nog.
+        full = {"memorylimit": "40960", "memoryavailable": "2048", "cpulimit": "40", "cpuavailable": "30",
+                "vmlimit": "20", "vmavailable": "17"}
+        self.assertEqual(deploy.quota_short(full, [large, large]), ["geheugen: nodig 32 GB, vrij 2 GB (van 40 GB)"])
+        free = dict(full, memoryavailable="34816")
+        self.assertEqual(deploy.quota_short(free, [large, large]), [])
+        self.assertEqual(deploy.quota_short(dict(full, memoryavailable="Unlimited", vmavailable="0"), [large]),
+                         ["VM's: nodig 1, vrij 0 (van 20)"])
+        self.assertEqual(deploy._amount("memory", 12288 + 512), "12,5 GB")
+
     def test_approving_records_who_when_and_keeps_a_copy(self):
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
         import profiel

@@ -47,10 +47,10 @@ def _write_tfvars(text):
     TFVARS.write_text(text, encoding="utf-8", newline="")
 
 
-def cloudstack(api, key, secret, command):
+def cloudstack(api, key, secret, command, **extra):
     """Een ondertekende vraag aan de API van CloudStack (Educloud): de antwoorden als dict. Gooit HTTPError bij foute
     sleutels en URLError zonder verbinding (de VPN)."""
-    params = {"command": command, "response": "json", "apiKey": key}
+    params = {"command": command, "response": "json", "apiKey": key, **extra}
     query = "&".join(f"{k}={urllib.parse.quote(v, safe='')}" for k, v in sorted(params.items(), key=lambda item: item[0].lower()))
     signature = base64.b64encode(hmac.new(secret.encode(), query.lower().encode(), hashlib.sha1).digest()).decode()
     with urllib.request.urlopen(f"{api}?{query}&signature={urllib.parse.quote(signature, safe='')}", timeout=20) as response:
@@ -169,6 +169,69 @@ def pick_offering(current):
                          labels={k.lower(): v for k, v in OFFERINGS.items()})]
 
 
+QUOTA = {"memory": "geheugen", "cpu": "processors", "vm": "VM's"}
+
+
+def _amount(kind, value):
+    if value == float("inf"):
+        return "onbeperkt"
+    if kind == "memory":
+        return f"{value / 1024:.1f}".removesuffix(".0").replace(".", ",") + " GB"
+    return f"{value:g}"
+
+
+def _quota(account, kind, field):
+    value = account.get(f"{kind}{field}")
+    return float("inf") if str(value).lower() == "unlimited" else float(value)
+
+
+def quota_short(account, offerings):
+    """Wat er tekortkomt op het account (listAccounts) voor nieuwe VM's met deze offerings (listServiceOfferings):
+    een tekst per tekort, leeg als het past."""
+    need = {"memory": sum(o["memory"] for o in offerings), "cpu": sum(o["cpunumber"] for o in offerings),
+            "vm": len(offerings)}
+    return [f"{QUOTA[kind]}: nodig {_amount(kind, amount)}, vrij {_amount(kind, _quota(account, kind, 'available'))} "
+            f"(van {_amount(kind, _quota(account, kind, 'limit'))})"
+            for kind, amount in need.items() if amount > _quota(account, kind, "available")]
+
+
+# De quota van Educloud gelden voor je hele account. Zonder deze controle maakt terraform apply eerst het netwerk, en
+# faalt het pas bij de VM's (2026-12-17: de demo uit een andere map draaide nog, 38 van 40 GB in gebruik).
+def check_quota(choices):
+    heading("📦 Ruimte op Educloud")
+    wanted = [choices["openllm_service_offering"]]
+    values = _values(TFVARS.read_text(encoding="utf-8"))
+    if choices["enable_grfics"]:
+        wanted.append(values.get("grfics_service_offering") or "Large Instance")
+    # VM's die er al staan, kosten niets extra; de eerste in vm_ids is de VM met Ollama.
+    wanted = wanted[len([i for i in output("vm_ids").split(",") if i]):]
+    if not wanted:
+        ok("De VM's staan er al")
+        return
+    api = values.get("cloudstack_api_url") or "https://educloud.fontysict.nl/client/api"
+    key, secret = values["cloudstack_api_key"], values["cloudstack_secret_key"]
+    with Spinner("Je quota nakijken") as spinner:
+        try:
+            account = cloudstack(api, key, secret, "listAccounts")["listaccountsresponse"]["account"][0]
+            sizes = {o["name"]: o for o in cloudstack(api, key, secret, "listServiceOfferings")
+                     ["listserviceofferingsresponse"].get("serviceoffering", [])}
+            short = quota_short(account, [sizes[name] for name in wanted])
+            mine = cloudstack(api, key, secret, "listVirtualMachines")["listvirtualmachinesresponse"].get("virtualmachine", [])
+        except (urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError):
+            spinner.done = None
+            warn("Ik kon je quota niet nakijken; terraform probeert het gewoon.")
+            return
+        spinner.done = None
+    if short:
+        stop("Te weinig ruimte op Educloud voor " + " en ".join(wanted) + ":\n" + "\n".join(short) + "\n"
+             + ("Al van jou: " + ", ".join(f"{m['name']} ({_amount('memory', m.get('memory', 0))})" for m in mine) + "\n"
+                if mine else "")
+             + "Draait er nog een omgeving uit een andere map? Breek die daar af met: python scripts/deployment.py undo\n"
+               "Of kies een kleinere VM, of verwijder in Educloud een VM die je niet meer gebruikt (stilzetten telt nog mee).")
+    ok(f"Past: nodig {_amount('memory', sum(sizes[n]['memory'] for n in wanted))} geheugen, vrij "
+       f"{_amount('memory', _quota(account, 'memory', 'available'))} (van {_amount('memory', _quota(account, 'memory', 'limit'))})")
+
+
 # Nieuwe VM's op een oud adres hebben nieuwe SSH-sleutels. Het adres staat dan met de sleutels van de vorige VM's in
 # known_hosts, en ssh weigert (2026-12-16: daardoor gaf de controle hierna vier waarschuwingen). Zijn dit andere VM's dan
 # voor terraform apply, dan gaan die oude sleutels eruit; accept-new onthoudt bij de eerste verbinding de nieuwe.
@@ -262,6 +325,7 @@ def run():
     if "0.0.0.0/0" in choices["ssh_cidrs"]:
         warn("SSH staat open voor iedereen die het adres kan bereiken (iedereen op de VPN); alleen je sleutel houdt een\n"
              "ander buiten. Op GRFICS draaien een bewust kwetsbare fabriek en een Kali.")
+    check_quota(choices)
     heading("🏗️  Terraform")
     terraform_init()
     info("Terraform laat eerst zien wat het gaat doen, en begint pas als je yes typt. De eerste keer duurt het\n"
@@ -271,6 +335,7 @@ def run():
     # Zonder terminal kan niemand yes typen; dan alleen met de keuzes die al bewaard waren.
     if not terraform("apply", *([] if deployment.INTERACTIVE else ["-auto-approve", "-input=false"])):
         stop("terraform apply werkte niet, of je typte geen yes; de melding staat hierboven.\n"
+             "Staat er 'Maximum amount of resources', dan is je quotum op Educloud vol: breek af wat je niet gebruikt.\n"
              "Opnieuw draaien gaat verder waar het ophield.")
     forget_old_host_keys(vms_before)
     check_running(choices)
