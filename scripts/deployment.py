@@ -1,6 +1,6 @@
 # Zet de omgeving op Educloud neer, laat de AI regels schrijven uit je beleid, en breekt alles weer af.
 # Gebruik: python scripts/deployment.py           vraagt wat je wilt doen (de eerste keer eerst: wat wil je met de repo)
-#          python scripts/deployment.py omgeving  sleutels, modellen, grootte, GRFICS en SSH, dan terraform apply (was deploy)
+#          python scripts/deployment.py omgeving  sleutels, modellen, grootte en GRFICS, dan terraform apply (was deploy)
 #          python scripts/deployment.py beleid    de AI schrijft regels uit je beleid, de poort beslist, een mens leest na en
 #                                                 keurt goed; daarna live meekijken, een opname controleren of de router
 #          python scripts/deployment.py tests     de methodes uit het onderzoek vergelijken (alleen bij het profiel onderzoek)
@@ -83,7 +83,7 @@ CIDR = r"\d{1,3}(\.\d{1,3}){3}/\d{1,2}"
 # Een regel onder een kop met een teken; de regels na de eerste springen in onder de tekst.
 def _item(mark, text):
     first, *rest = str(text).split("\n")
-    print(f"{INDENT}{mark} {first}" + "".join(f"\n{INDENT}   {line}" for line in rest), flush=True)
+    print(f"{INDENT}{mark} {first}" + "".join(f"\n{INDENT}   {line}" if line else "\n" for line in rest), flush=True)
 
 
 def heading(text):
@@ -284,9 +284,17 @@ if __name__ == "__main__":
             heading("🧭 Wat je doet")
             ok(f"Gekozen: {choice}")
         elif INTERACTIVE:
-            heading("🧭 Wat wil je doen? " + " → ".join(name for name in menu if name != "undo") + ", en los daarvan undo")
-            choice = ask(", ".join(menu), "beleid" if output("public_ip") else "omgeving", "|".join(list(TARGETS) + list(ALIASES)),
-                         said="Gekozen")
+            # Zonder omgeving op Educloud kan alleen omgeving (of undo, voor je sleutels en keuzes); beleid en tests
+            # komen pas in beeld als de omgeving er staat. Typen kan altijd alles.
+            if output("public_ip"):
+                heading("🧭 Wat wil je doen? De omgeving staat er")
+                shown = [name for name in menu if name != "omgeving"]
+                default = "beleid"
+            else:
+                heading("🧭 Wat wil je doen? Er staat nog geen omgeving op Educloud")
+                shown = [name for name in menu if name in ("omgeving", "undo")]
+                default = "omgeving"
+            choice = ask(", ".join(shown), default, "|".join(list(TARGETS) + list(ALIASES)), said="Gekozen")
         else:
             choice = "omgeving"
         choice = ALIASES.get(choice, choice)

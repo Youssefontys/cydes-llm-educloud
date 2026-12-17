@@ -259,9 +259,11 @@ Het script controleert of Terraform, `ssh` en `scp` er zijn en of `terraform.tfv
 | Vraag | Keuzes | Advies |
 |---|---|---|
 | Welke modellen moet Ollama ophalen? | een nummer uit de lijst (1 qwen2.5:3b, 2 qwen3:1.7b, 3 qwen3:4b, 4 llama3.2:3b, 5 llama3.2:1b, 6 qwen2.5:7b), of een eigen naam zoals Ollama hem kent; meerdere met komma's | voor de metingen in dit onderzoek: `qwen3.5:4b-q4_K_M,gemma4:e2b-it-qat`, en `qwen3.5:9b-q4_K_M` als je het grotere model wilt |
-| Welke grootte voor de VM met Ollama? | 1 Medium Instance, 2 Medium Instance+ (2 CPU's, 12 GB), 3 Large Instance (4 CPU's, 16 GB) | 3; de metingen in dit onderzoek zijn op de Large Instance gedaan. Let op: de quota geldt voor je hele account |
+| Welke grootte voor de VM met Ollama? | 1 Medium Instance, 2 Medium Instance+ (2 CPU's, 12 GB), 3 Large Instance (4 CPU's, 16 GB) | 3; de metingen in dit onderzoek zijn op de Large Instance gedaan. Of het past in je quotum, kijkt het script daarna na |
 | GRFICSv3 erbij? | y of n | y als je zelf verkeer wilt opnemen (stap 6); n als je alleen de datasets in de repo gebruikt. GRFICS is een tweede, grote VM |
-| Wie mag bij SSH? | een of meer IP-bereiken, zoals `203.0.113.7/32`; `0.0.0.0/0` is iedereen | het bereik van de VPN of je eigen adres; bij `0.0.0.0/0` houdt alleen je sleutel een ander buiten |
+
+SSH wordt niet meer gevraagd: het staat open vanaf `0.0.0.0/0`. De VM's zijn alleen via de VPN bereikbaar en alleen je
+sleutel komt erin; een kleiner bereik (je eigen adres op de VPN) is een verbetering voor later.
 
 Je keuzes komen in `terraform/deployment.auto.tfvars.json`. Daarna laat Terraform zien wat het gaat aanmaken en begint
 het pas als je `yes` typt. De eerste keer duurt het lang: de VM's worden gemaakt, Ollama wordt geïnstalleerd en de

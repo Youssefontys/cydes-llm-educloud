@@ -36,7 +36,7 @@ def run():
     if TFVARS.exists() and yes("Ook je sleutels van Educloud weghalen (terraform/terraform.tfvars)?"):
         TFVARS.unlink()
         ok("De sleutels zijn weg; een volgende keer vraagt omgeving ze opnieuw")
-    if CHOICES.exists() and yes("Ook je keuzes weghalen (modellen, grootte, GRFICS, SSH)?"):
+    if CHOICES.exists() and yes("Ook je keuzes weghalen (modellen, grootte, GRFICS)?"):
         CHOICES.unlink()
         ok("De keuzes zijn weg")
     info(f"Wat je maakte, blijft: je beleid, opnames en goedgekeurde regels in data/, en de uitkomsten in results/\n"

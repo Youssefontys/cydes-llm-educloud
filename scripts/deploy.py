@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 import deployment
-from deployment import (CIDR, MODEL_NAME, MODELS, OFFERINGS, TERRAFORM, TFVARS, Spinner, ask, check_tools, heading, info,
+from deployment import (MODEL_NAME, MODELS, OFFERINGS, TERRAFORM, TFVARS, Spinner, ask, check_tools, heading, info,
                         load_choices, ok, output, remote, save_choices, ssh_options, stop, terraform, terraform_init, warn,
                         yes)
 
@@ -149,10 +149,9 @@ def ensure_tfvars():
 def pick_models(current):
     heading("🧠 Welke modellen moet Ollama ophalen? Zonder GPU, dus klein houden")
     info("\n".join(f"{key}  {name:20} {size}" for key, (name, size) in MODELS.items())
-         + "\nCorrect of snel: de 9B (1) was in het onderzoek het betrouwbaarst (7 van 7 teksten foutloos), maar doet\n"
-           "ongeveer 4,5 minuut over een regelset; de 4B (2) ongeveer 2,5 minuut, en zat vaker mis (de poort vangt dat).\n"
-           "Beide (1,2): elk schrijft regels en je ziet het verschil; de eerste goedgekeurde telt.\n"
-           "Meerdere: nummers of namen met komma's ertussen, bijvoorbeeld 1,2 of 1,mistral:7b")
+         + "\n\nCorrect of snel: de 9B (1) is het betrouwbaarst en doet ongeveer 4,5 minuut over een regelset;\n"
+           "de 4B (2) ongeveer 2,5 minuut, maar zit vaker mis. Beide: 1,2")
+    # Een naam zoals Ollama hem kent (1,mistral:7b) mag ook, voor het onderzoek; dat staat niet in beeld.
     answer = ask("Welke", current, rf"(\d|{MODEL_NAME})(,(\d|{MODEL_NAME}))*", said="Modellen")
     names = [MODELS[part][0] if part in MODELS else part for part in answer.split(",")]
     if unknown := [n for n in names if re.fullmatch(r"\d+", n)]:
@@ -160,10 +159,13 @@ def pick_models(current):
     return ",".join(dict.fromkeys(names))
 
 
+MEMORY = {"Medium Instance": "8 GB", "Medium Instance+": "12 GB", "Large Instance": "16 GB"}
+
+
 def pick_offering(current):
     heading("💻 Welke grootte voor de VM met Ollama? Het geheugen bepaalt welk model past")
-    info("\n".join(f"{key}  {name}" for key, name in OFFERINGS.items())
-         + "\nDe quota van Educloud gelden voor je hele account: een andere VM van jou kan al ruimte gebruiken.")
+    info("\n".join(f"{key}  {name:18} {MEMORY.get(name, '')}" for key, name in OFFERINGS.items())
+         + "\n\nOf het past in je quotum op Educloud, kijk ik hierna na.")
     default = next((k for k, v in OFFERINGS.items() if v == current), "3")
     return OFFERINGS[ask("Welke", default, rf"[{''.join(OFFERINGS)}]", said="Grootte",
                          labels={k.lower(): v for k, v in OFFERINGS.items()})]
@@ -304,15 +306,11 @@ def run():
         choices["openllm_service_offering"] = pick_offering(choices["openllm_service_offering"])
     if deployment.INTERACTIVE:
         heading("🏭 GRFICSv3: een nagebootste fabriek met een PLC, een tweede grote VM")
-        info("Daar komt je opname vandaan (de controle voor de poort), en daar kijkt live meekijken mee. Zonder GRFICS\n"
-             "werkt alleen tests, op een dataset die er al is.")
         choices["enable_grfics"] = yes("GRFICSv3 erbij?", "y" if choices["enable_grfics"] else "n")
-    if deployment.INTERACTIVE:
-        heading("🔐 Wie mag bij SSH? (de VM's zijn alleen via de VPN bereikbaar)")
-        info("Geef je eigen adres op de VPN of het bereik van de VPN, bijvoorbeeld 10.8.0.0/16; 0.0.0.0/0 is iedereen die\n"
-             "het adres kan bereiken.")
-        choices["ssh_cidrs"] = ask("Welk bereik (meerdere met komma's)", ",".join(choices["ssh_cidrs"]), rf"{CIDR}(,{CIDR})*",
-                                   said="SSH vanaf").split(",")
+    # SSH staat open vanaf 0.0.0.0/0 (ssh_cidrs in de keuzes). De VM's zijn alleen via de VPN van Fontys bereikbaar, en
+    # alleen je sleutel komt erin.
+    # Verbetering later: vraag het bereik weer, of zet het zelf op je eigen adres op de VPN; op GRFICS draaien een bewust
+    # kwetsbare fabriek en een Kali, dus hoe kleiner het bereik, hoe beter.
     # Nog steeds interactief: er was echt een antwoord op elke vraag, dus de keuzes mogen bewaard worden.
     if deployment.INTERACTIVE or not deployment.CHOICES.exists():
         save_choices(choices)
@@ -321,15 +319,10 @@ def run():
     ok(f"Modellen: {choices['ollama_models']}")
     ok(f"VM met Ollama: {choices['openllm_service_offering']}")
     ok(f"GRFICSv3: {'ja' if choices['enable_grfics'] else 'nee'}")
-    ok(f"SSH vanaf: {', '.join(choices['ssh_cidrs'])}")
-    if "0.0.0.0/0" in choices["ssh_cidrs"]:
-        warn("SSH staat open voor iedereen die het adres kan bereiken (iedereen op de VPN); alleen je sleutel houdt een\n"
-             "ander buiten. Op GRFICS draaien een bewust kwetsbare fabriek en een Kali.")
+    ok(f"SSH vanaf: {', '.join(choices['ssh_cidrs'])} (via de VPN, alleen met je sleutel)")
     check_quota(choices)
     heading("🏗️  Terraform")
     terraform_init()
-    info("Terraform laat eerst zien wat het gaat doen, en begint pas als je yes typt. De eerste keer duurt het\n"
-         "ongeveer 10 minuten, met het ophalen van de modellen.")
     print()
     vms_before = output("vm_ids")
     # Zonder terminal kan niemand yes typen; dan alleen met de keuzes die al bewaard waren.

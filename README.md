@@ -30,8 +30,9 @@ blijft werken, en met het profiel `onderzoek` staat alles er weer. Zonder git (e
 
 ## Zo gebruik je de repo, stap voor stap
 
-Het menu van `python scripts/deployment.py` volgt de stappen: `omgeving` → `beleid` → `tests` (alleen bij het profiel
-`onderzoek`), en los daarvan `undo`. De oude namen `deploy`, `data` en `bench` werken nog.
+Het menu van `python scripts/deployment.py` toont wat nu kan. Zonder omgeving op Educloud is dat `omgeving` of `undo`;
+staat de omgeving er, dan `beleid`, `tests` (alleen bij het profiel `onderzoek`) of `undo`. Typen kan altijd alles, ook
+`omgeving` opnieuw (ander model). De oude namen `deploy`, `data` en `bench` werken nog.
 
 ### 0. Wat je nodig hebt
 
